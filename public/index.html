@@ -145,6 +145,33 @@ dialog{border:0;padding:0;background:transparent;max-width:96vw}dialog img{max-w
 dialog::backdrop{background:#000c}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){.sr.new{animation:in .6s ease}@keyframes in{from{background:var(--acc2)}}.convite .placa{animation:sobe 1.2s ease-out}@keyframes sobe{from{transform:translateY(14px) rotate(-6deg);opacity:0}}}
+/* corpo e aparelhos */
+:root{--sil:light-dark(#e6e3dc,#2b2f34);--mus:light-dark(#cfcac0,#3b4047)}
+.corpo svg{display:block;width:100%;height:auto}
+.corpo .mt{fill:var(--mus)}.corpo .sl{fill:var(--sil)}
+.corpo text{font:600 9px Barlow,sans-serif;fill:currentColor;opacity:.6}
+.exAtual{display:grid;grid-template-columns:84px minmax(0,1fr) 110px;gap:12px;align-items:center;background:var(--bg);border-radius:12px;padding:10px}
+.exAtual .eqf{width:84px;height:84px;border-radius:10px;object-fit:cover;background:var(--panel);display:block}
+.exAtual .nm{font:700 20px/1.1 "Barlow Condensed",sans-serif}
+.exAtual .ms{font-size:13px;color:var(--mute);margin:2px 0 6px}
+.exAtual .bt{display:flex;gap:6px;flex-wrap:wrap}
+.exAtual .bt>*{min-height:36px;font-size:13px;padding:0 10px;flex:none}
+.mchips{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1}
+.mchips button{min-height:36px;padding:0 10px;font-size:13px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.mchips button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.corpoTreino{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.mlist{font-size:14px;display:grid;gap:3px}
+.mlist span{display:flex;justify-content:space-between;gap:8px}.mlist b{font-weight:600}
+.mq .thumb{width:34px;height:34px;border-radius:8px;object-fit:cover;vertical-align:middle;margin-right:8px;background:var(--bg)}
+.mq .mm{font-size:12px;color:var(--mute);margin:2px 0 2px 42px}
+.fd .corpoMini{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center;margin-top:10px}
+.gym .ics{position:absolute;top:6px;right:6px;background:#000a;color:#fff;border-radius:999px;padding:2px 8px;font-size:13px}
+.gymRow .ics{font-size:14px}
+.gymRow .echips button{min-height:32px;padding:0 8px;font-size:12.5px}
+.echips{display:flex;flex-wrap:wrap;gap:6px}
+.echips button{min-height:36px;padding:0 10px;font-size:13px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.echips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:420px){.exAtual{grid-template-columns:64px minmax(0,1fr) 92px;gap:10px}.exAtual .eqf{width:64px;height:64px}.exAtual .bt>*{min-height:34px;padding:0 8px}.corpoTreino{grid-template-columns:minmax(0,1fr)}.corpoTreino .corpo{max-width:240px;justify-self:center}}
 /* grupos */
 .escopo{display:flex;align-items:center;gap:8px;margin:-6px 0 12px}
 .escopo label{margin:0;font-size:14px;color:var(--mute);white-space:nowrap}
@@ -275,6 +302,7 @@ dialog::backdrop{background:#000c}
             <input id="maq" list="maqs" placeholder="Digite e aperte Enter" enterkeyhint="next" autocomplete="off">
             <datalist id="maqs"></datalist>
           </div>
+          <div class="exAtual" id="exAtual" hidden></div>
           <div class="last" id="last" hidden></div>
           <div class="row">
             <div><label for="carga">Carga (kg)</label><input id="carga" type="number" step="any" min="0" enterkeyhint="next"></div>
@@ -288,6 +316,7 @@ dialog::backdrop{background:#000c}
           </div>
           <div class="pre" id="descPre" aria-label="Tempo de descanso">⏱ <button type="button" data-d="60">1 min</button><button type="button" data-d="90">1:30</button><button type="button" data-d="120">2 min</button><button type="button" data-d="180">3 min</button><button type="button" data-d="0">Sem</button></div>
           <div class="hint">Máquina ↵ carga ↵ repetições ↵ salva e começa o descanso. Depois é só carga ↵ repetições ↵.</div>
+          <div class="corpoTreino" id="corpoTreino" hidden></div>
           <div id="atualLista"></div>
         </div>
         <div class="status" id="st1"></div>
@@ -349,6 +378,7 @@ dialog::backdrop{background:#000c}
       <div class="card grid">
         <h2>Cadastrar local</h2>
         <div><label for="gNome">Nome</label><input id="gNome" placeholder="Ex.: Smart Fit, Quadra do clube, Parque" enterkeyhint="done"></div>
+        <div><label>Serve para</label><div class="echips" id="gEsp"></div></div>
         <div class="fotoPrev"><img id="gPrev" alt="" style="width:88px;height:66px;border-radius:8px;object-fit:cover" hidden><label class="file" style="flex:1">Foto do local<input type="file" accept="image/*" id="gFoto"></label></div>
         <button id="gSalvar">Salvar local</button>
         <div class="status" id="gSt"></div>
@@ -556,8 +586,9 @@ function mostrarTela(){
 /* ---------- carregar dados ---------- */
 const gruposAtivos=()=>grupos.filter(g=>g.status==='ativo');
 async function carregarTudo(){
-  const [eu,gs,lc]=await Promise.all([api('GET','eu'),api('GET','grupos'),api('GET','locais')]);
+  const [eu,gs,lc,ex]=await Promise.all([api('GET','eu'),api('GET','grupos'),api('GET','locais'),api('GET','exercicios')]);
   perfilEu=eu;grupos=gs.grupos;locais=lc.locais;
+  for(const k in catalogo)delete catalogo[k];for(const x of ex.exercicios)catalogo[x.chave]=x;
   if(escopo!=='eu'&&!gruposAtivos().some(g=>g.id===escopo)){escopo='eu';ls('bt-escopo','eu')}
   await carregarEstado();
 }
@@ -666,13 +697,21 @@ function cartaoGrupo(g){
 }
 
 /* ---------- locais ---------- */
-let gFotoId=null;
+let gFotoId=null,gEsp=new Set();
+function chipsEsportes(box,sel,aoMudar){
+  box.replaceChildren(...Object.entries(ESP).map(([k,v])=>{const b=el('button',null,v.e+' '+v.n);b.type='button';b.setAttribute('aria-pressed',sel.has(k));
+    b.onclick=()=>{sel.has(k)?sel.delete(k):sel.add(k);b.setAttribute('aria-pressed',sel.has(k));aoMudar&&aoMudar()};return b}));
+}
+chipsEsportes($('gEsp'),gEsp);
+const servePara=(a,e)=>!a.esportes||!a.esportes.length||a.esportes.includes(e);
+const icones=a=>(a.esportes&&a.esportes.length?a.esportes:Object.keys(ESP)).map(e=>ESP[e]?ESP[e].e:'').join('');
 $('gFoto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const id=await subir(f,1200,$('gSt'));if(id){gFotoId=id;$('gPrev').src=blob(id);$('gPrev').hidden=false}};
 $('gNome').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('gSalvar').click()}});
 $('gSalvar').onclick=async()=>{
   const n=$('gNome').value.trim();if(!n){$('gNome').focus();return}
   $('gSalvar').disabled=true;
-  try{await api('POST','locais',{nome:n,foto:gFotoId});$('gNome').value='';gFotoId=null;$('gPrev').hidden=true;$('gSt').textContent='Local cadastrado ✓';locais=(await api('GET','locais')).locais;render()}
+  if(!gEsp.size){$('gSt').textContent='Marque para quais esportes esse local serve.';$('gSalvar').disabled=false;return}
+  try{await api('POST','locais',{nome:n,foto:gFotoId,esportes:[...gEsp]});$('gNome').value='';gFotoId=null;$('gPrev').hidden=true;gEsp.clear();chipsEsportes($('gEsp'),gEsp);$('gSt').textContent='Local cadastrado ✓';locais=(await api('GET','locais')).locais;render()}
   catch(e){$('gSt').textContent=e.message}
   $('gSalvar').disabled=false;
 };
@@ -726,14 +765,14 @@ function mostrarUltima(){
   b.replaceChildren(el('span',null,(u.t===atual?'Série anterior: ':'Última vez ('+fmtDia(u.t.data).toLowerCase()+'): ')),el('b',null,num(u.s.carga)+' kg × '+u.s.reps));
   b.hidden=false;
 }
-$('maq').addEventListener('input',mostrarUltima);
+$('maq').addEventListener('input',()=>{mostrarUltima();mostrarExercicio()});
 function abrirMaquina(){
   const n=$('maq').value.trim();if(!n||!atual)return null;
   let m=atual.maquinas[atual.maquinas.length-1];
   if(!m||m.fim||m.nome.toLowerCase()!==n.toLowerCase()){
     const agora=new Date().toISOString();
     if(m&&!m.fim)m.fim=m.series.length?m.series[m.series.length-1].hora:agora;
-    m={nome:n,inicio:agora,fim:null,series:[]};atual.maquinas.push(m);gravar();render();
+    m={nome:n,inicio:agora,fim:null,series:[],foto:fotoDe(n),musculos:musculosDe(n)};atual.maquinas.push(m);gravar();render();
   }
   return m;
 }
@@ -801,12 +840,105 @@ $('finalizar').onclick=async()=>{
 };
 $('foto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!atual)return;const id=await subir(f,1600,$('st1'));if(id){atual.fotos=[...(atual.fotos||[]),id];gravar();render()}};
 
+/* ---------- músculos, corpo e aparelhos ---------- */
+const MUSC={peito:'Peito',ombros:'Ombros',biceps:'Bíceps',triceps:'Tríceps',antebraco:'Antebraço',abdomen:'Abdômen',costas:'Costas',trapezio:'Trapézio',lombar:'Lombar',gluteos:'Glúteos',quadriceps:'Quadríceps',posterior:'Posterior de coxa',adutores:'Adutores',panturrilha:'Panturrilha'};
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const chaveEx=n=>norm(n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
+const REGRAS=[
+  [/encolhimento/,['trapezio']],[/crucifixo invers|face pull|voador invers|posterior de ombro/,['ombros','trapezio']],
+  [/supino|chest press|peck|flexao|crossover/,['peito','triceps','ombros']],[/crucifixo|voador|fly/,['peito','ombros']],
+  [/desenvolvimento|militar|arnold/,['ombros','triceps']],[/elevacao (lateral|frontal)|ombro/,['ombros']],
+  [/terra|deadlift/,['posterior','gluteos','lombar','costas']],[/stiff/,['posterior','gluteos','lombar']],
+  [/flexora/,['posterior']],[/extensora/,['quadriceps']],[/adutora/,['adutores']],
+  [/abdutora|gluteo|pelvica|hip thrust|coice|kickback/,['gluteos']],
+  [/leg|agachamento|hack|afundo|passada|bulgaro/,['quadriceps','gluteos','adutores']],
+  [/panturrilha|gemeos|calf/,['panturrilha']],[/remada|serrote|row/,['costas','biceps','trapezio']],
+  [/puxada|pulldown|barra fixa|pull/,['costas','biceps']],[/rosca|biceps|scott|martelo|curl/,['biceps','antebraco']],
+  [/triceps|frances|testa|mergulho|paralela|corda/,['triceps']],[/abdominal|prancha|crunch|infra|obliquo/,['abdomen']],
+  [/lombar|hiperextens|good morning/,['lombar']],[/antebraco|punho/,['antebraco']]];
+const adivinhar=n=>{const x=norm(n);for(const[r,m]of REGRAS)if(r.test(x))return m.slice();return[]};
+const catalogo={};
+const musculosDe=n=>{const c=catalogo[chaveEx(n)];return c&&c.musculos&&c.musculos.length?c.musculos.slice():adivinhar(n)};
+const fotoDe=n=>{const c=catalogo[chaveEx(n)];return c&&c.foto||null};
+const musc=m=>m.musculos&&m.musculos.length?m.musculos:adivinhar(m.nome);
+function contarMusculos(t){const c={};for(const m of t.maquinas||[]){const n=Math.max(1,m.series.length);for(const x of musc(m))c[x]=(c[x]||0)+n}return c}
+function listaMusculos(ct,max){const l=el('div','mlist');Object.entries(ct).sort((a,b)=>b[1]-a[1]).slice(0,max).forEach(([k,v])=>{const s=el('span');s.append(el('b',null,MUSC[k]),el('span','hint',v+' série'+(v===1?'':'s')));l.append(s)});return l}
+// Desenho do corpo: frente e costas. Cada forma: [músculo ou '', tipo, ...medidas]
+const SIL=[['c',50,16,10],['r',45,25,10,8,2],['p','M28 36 Q50 29 72 36 L68 70 Q66 92 66 104 L34 104 Q34 92 32 70 Z'],['p','M34 102 L66 102 L68 116 L32 116 Z'],
+  ['r',19,36,12,36,6],['r',69,36,12,36,6],['r',15,70,11,30,5],['r',74,70,11,30,5],['c',20,104,5],['c',80,104,5],
+  ['r',33,112,16,48,7],['r',51,112,16,48,7],['r',35,158,12,34,6],['r',53,158,12,34,6],['e',41,195,7,3],['e',59,195,7,3]];
+const FRENTE=[['ombros','e',30,41,7,7],['ombros','e',70,41,7,7],['peito','e',42,48,8.5,7],['peito','e',58,48,8.5,7],
+  ['biceps','e',25,56,4.6,10],['biceps','e',75,56,4.6,10],['antebraco','e',20.5,84,4.2,12],['antebraco','e',79.5,84,4.2,12],
+  ['abdomen','r',43,58,14,38,5],['quadriceps','e',40.5,133,6.3,19],['quadriceps','e',59.5,133,6.3,19],
+  ['adutores','e',46.8,124,2.4,11],['adutores','e',53.2,124,2.4,11],['panturrilha','e',41,174,3.2,10],['panturrilha','e',59,174,3.2,10]];
+const COSTAS=[['trapezio','p','M37 37 Q50 26 63 37 L56 52 L44 52 Z'],['ombros','e',30,41,7,7],['ombros','e',70,41,7,7],
+  ['costas','e',40,64,8,14],['costas','e',60,64,8,14],['triceps','e',25,56,4.6,10],['triceps','e',75,56,4.6,10],
+  ['antebraco','e',20.5,84,4.2,12],['antebraco','e',79.5,84,4.2,12],['lombar','r',44,80,12,18,4],
+  ['gluteos','e',42.5,110,8,8],['gluteos','e',57.5,110,8,8],['posterior','e',41,137,6.3,17],['posterior','e',59,137,6.3,17],
+  ['panturrilha','e',41,172,5,11],['panturrilha','e',59,172,5,11]];
+function forma(f,dx,attr){const[t,...v]=f;
+  if(t==='c')return`<circle cx="${v[0]+dx}" cy="${v[1]}" r="${v[2]}" ${attr}/>`;
+  if(t==='e')return`<ellipse cx="${v[0]+dx}" cy="${v[1]}" rx="${v[2]}" ry="${v[3]}" ${attr}/>`;
+  if(t==='r')return`<rect x="${v[0]+dx}" y="${v[1]}" width="${v[2]}" height="${v[3]}" rx="${v[4]||0}" ${attr}/>`;
+  return`<path d="${v[0]}" transform="translate(${dx} 0)" ${attr}/>`}
+function corpoEl(ct){
+  const max=Math.max(1,...Object.values(ct));let g='';
+  [[FRENTE,0,'Frente'],[COSTAS,104,'Costas']].forEach(([lista,dx,rot])=>{
+    for(const f of SIL)g+=forma(f,dx,'class="sl"');
+    for(const[mu,...f]of lista){const v=ct[mu]||0;g+=forma(f,dx,v?`fill="#d63a24" fill-opacity="${(.35+.65*v/max).toFixed(2)}"`:'class="mt"')}
+    g+=`<text x="${50+dx}" y="208" text-anchor="middle">${rot}</text>`});
+  const d=el('div','corpo');d.innerHTML=`<svg viewBox="0 0 204 212" role="img" aria-label="Músculos trabalhados: ${Object.keys(ct).map(k=>MUSC[k]).join(', ')||'nenhum'}">${g}</svg>`;return d;
+}
+// Desenhos de aparelho (usados enquanto a pessoa não põe a foto dela)
+const ICO={
+  supino:'<rect x="8" y="40" width="48" height="6" rx="3" fill="#55595e"/><rect x="14" y="46" width="4" height="12" fill="#55595e"/><rect x="46" y="46" width="4" height="12" fill="#55595e"/><rect x="18" y="14" width="3" height="26" fill="#9aa0a6"/><rect x="43" y="14" width="3" height="26" fill="#9aa0a6"/><rect x="4" y="16" width="56" height="3" rx="1.5" fill="#c9ced3"/><rect x="6" y="9" width="6" height="17" rx="2" fill="#d63a24"/><rect x="52" y="9" width="6" height="17" rx="2" fill="#d63a24"/>',
+  polia:'<rect x="10" y="6" width="5" height="52" fill="#55595e"/><rect x="49" y="6" width="5" height="52" fill="#55595e"/><rect x="10" y="6" width="44" height="5" fill="#55595e"/><circle cx="32" cy="12" r="4" fill="#9aa0a6"/><line x1="32" y1="14" x2="32" y2="38" stroke="#c9ced3" stroke-width="1.5"/><rect x="20" y="38" width="24" height="3" rx="1.5" fill="#d63a24"/><rect x="16" y="44" width="10" height="14" fill="#9aa0a6"/>',
+  leg:'<path d="M8 54 L40 22 L46 28 L14 60 Z" fill="#55595e"/><rect x="36" y="10" width="20" height="14" rx="2" transform="rotate(45 46 17)" fill="#d63a24"/><rect x="6" y="40" width="22" height="6" rx="3" transform="rotate(-20 17 43)" fill="#9aa0a6"/><rect x="4" y="56" width="56" height="4" rx="2" fill="#9aa0a6"/>',
+  halter:'<rect x="14" y="29" width="36" height="6" rx="3" fill="#9aa0a6"/><rect x="8" y="20" width="8" height="24" rx="3" fill="#d63a24"/><rect x="48" y="20" width="8" height="24" rx="3" fill="#d63a24"/><rect x="4" y="24" width="5" height="16" rx="2" fill="#a92c1a"/><rect x="55" y="24" width="5" height="16" rx="2" fill="#a92c1a"/>',
+  colchonete:'<rect x="6" y="40" width="52" height="8" rx="4" fill="#d63a24"/><circle cx="16" cy="32" r="5" fill="#9aa0a6"/><path d="M20 34 Q34 24 50 36" stroke="#9aa0a6" stroke-width="5" fill="none" stroke-linecap="round"/>'};
+const icoCache={};
+function iconeAparelho(ms){
+  const m=ms[0]||'';const k=m==='peito'?'supino':['costas','trapezio'].includes(m)?'polia':['quadriceps','gluteos','posterior','adutores','panturrilha'].includes(m)?'leg':['abdomen','lombar'].includes(m)?'colchonete':'halter';
+  return icoCache[k]||(icoCache[k]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#eceae4"/>'+ICO[k]+'</svg>'));
+}
+// Cartão do exercício que está sendo digitado / feito agora
+let editandoMusc=false;
+function mostrarExercicio(){
+  const box=$('exAtual');const n=$('maq').value.trim();
+  if(!atual||espDe(atual)!=='musculacao'||!n){box.hidden=true;return}
+  const ult=atual.maquinas[atual.maquinas.length-1];const m=ult&&!ult.fim&&ult.nome.toLowerCase()===n.toLowerCase()?ult:null;
+  const ms=m?musc(m):musculosDe(n),foto=m?m.foto:fotoDe(n);
+  const img=el('img','eqf');img.src=foto?blob(foto):iconeAparelho(ms);img.alt='Aparelho';if(foto)img.onclick=()=>{$('dlgImg').src=img.src;$('dlg').showModal()};
+  const tx=el('div'),bt=el('div','bt'),st=el('span','hint');
+  const lab=el('label','file',foto?'📷 Trocar foto':'📷 Foto do aparelho'),inp=el('input');inp.type='file';inp.accept='image/*';lab.append(inp);
+  inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const id=await subir(f,900,st);if(!id)return;await salvarCatalogo(n,{foto:id})};
+  const ed=el('button','ghost',editandoMusc?'✓ Pronto':'✎ Músculos');ed.type='button';ed.onclick=()=>{editandoMusc=!editandoMusc;mostrarExercicio()};
+  bt.append(lab,ed);
+  tx.append(el('div','nm',n),el('div','ms',ms.length?ms.map(x=>MUSC[x]).join(' · '):'Toque em ✎ Músculos para marcar o que esse aparelho trabalha'),bt,st);
+  const ct={};ms.forEach(x=>ct[x]=1);
+  box.replaceChildren(img,tx,corpoEl(ct));
+  if(editandoMusc){const ch=el('div','mchips');const sel=new Set(ms);
+    for(const[k,v]of Object.entries(MUSC)){const b=el('button',null,v);b.type='button';b.setAttribute('aria-pressed',sel.has(k));
+      b.onclick=async()=>{sel.has(k)?sel.delete(k):sel.add(k);await salvarCatalogo(n,{musculos:[...sel]})};ch.append(b)}
+    box.append(ch)}
+  box.hidden=false;
+}
+async function salvarCatalogo(n,mud){
+  const k=chaveEx(n),c=catalogo[k]||{chave:k,nome:n,foto:null,musculos:musculosDe(n)};
+  Object.assign(c,{nome:n},mud);catalogo[k]=c;
+  const ult=atual&&atual.maquinas[atual.maquinas.length-1];
+  if(ult&&!ult.fim&&chaveEx(ult.nome)===k){if('foto' in mud)ult.foto=c.foto;if('musculos' in mud)ult.musculos=c.musculos.slice();gravar()}
+  render();
+  try{await api('PUT','exercicios',{nome:n,foto:c.foto,musculos:c.musculos})}catch(e){$('st1').textContent='Não salvou o aparelho: '+e.message}
+}
+
 /* ---------- números de cada treino ---------- */
 function blocoMaquinas(t,box,marcarNovo){
   for(const m of t.maquinas||[]){
-    const d=el('div','mq'),h=el('div','h');
-    h.append(el('b',null,m.nome),el('span',null,hm(m.inicio)+' – '+(m.fim?hm(m.fim):'agora')+(m.fim?' · '+dur(new Date(m.fim)-new Date(m.inicio)):'')));
-    d.append(h);
+    const d=el('div','mq'),h=el('div','h'),nb=el('b');
+    const th=el('img','thumb');th.src=m.foto?blob(m.foto):iconeAparelho(musc(m));th.alt='';nb.append(th,m.nome);
+    h.append(nb,el('span',null,hm(m.inicio)+' – '+(m.fim?hm(m.fim):'agora')+(m.fim?' · '+dur(new Date(m.fim)-new Date(m.inicio)):'')));
+    d.append(h,el('div','mm',musc(m).map(x=>MUSC[x]).join(' · ')));
     m.series.forEach((s,i)=>{const r=el('div','sr'+(marcarNovo&&s.hora===fresh?' new':''));r.append(el('span','n','Série '+(i+1)+' · '+num(s.carga)+' kg × '+s.reps),el('span','x',hm(s.hora)));d.append(r)});
     if(!m.series.length)d.append(el('div','hint','Sem séries ainda'));
     box.append(d);
@@ -881,14 +1013,19 @@ function render(){
   if(aba==='treino'){
     if(atual){
       const box=$('atualLista');box.replaceChildren();blocoMaquinas(atual,box,true);
+      if(espDe(atual)==='musculacao'){const ct=contarMusculos(atual),cb=$('corpoTreino');cb.hidden=!Object.keys(ct).length;
+        if(!cb.hidden){const tx=el('div');tx.append(el('div','sub2','Músculos do treino'),listaMusculos(ct,8));cb.replaceChildren(corpoEl(ct),tx)}
+        mostrarExercicio()}
       $('atualFotos').replaceChildren(...(atual.fotos||[]).map(fotoEl));
     }else{
       $('escolheEsp').replaceChildren(...Object.entries(ESP).map(([k,v])=>{const b=el('button','esp');b.type='button';b.setAttribute('aria-pressed',k===espSel);b.append(el('span','ic',v.e),el('span','nm',v.n));b.onclick=()=>{espSel=k;render()};return b}));
-      if(gymSel&&!locais.some(a=>a.id===gymSel))gymSel=null;
-      $('escolheGym').replaceChildren(...locais.map(a=>{
-        const b=el('button','gym');b.type='button';b.setAttribute('aria-pressed',a.id===gymSel);
-        b.append(gymImg(a),el('span','nm',a.nome));b.onclick=()=>{gymSel=gymSel===a.id?null:a.id;render()};return b}));
-      $('semGym').hidden=locais.length>0;$('comecar').disabled=false;$('comecar').textContent='Começar '+ESP[espSel].n.toLowerCase();
+      const lcs=locais.filter(a=>servePara(a,espSel));
+      if(gymSel&&!lcs.some(a=>a.id===gymSel))gymSel=null;
+      $('escolheGym').replaceChildren(...lcs.map(a=>{
+        const b=el('button','gym');b.type='button';b.setAttribute('aria-pressed',a.id===gymSel);b.style.position='relative';
+        b.append(gymImg(a),el('span','nm',a.nome));if((a.esportes||[]).length>1)b.append(el('span','ics',icones(a)));
+        b.onclick=()=>{gymSel=gymSel===a.id?null:a.id;render()};return b}));
+      $('semGym').hidden=lcs.length>0;$('semGym').replaceChildren('Nenhum local de '+ESP[espSel].n.toLowerCase()+' cadastrado. Cadastre na aba ',el('b',null,'Locais'),' (é opcional).');$('comecar').disabled=false;$('comecar').textContent='Começar '+ESP[espSel].n.toLowerCase();
     }
   }
   if(aba==='feed')renderFeed();
@@ -907,13 +1044,15 @@ function render(){
       const img=a.foto?Object.assign(el('img'),{src:blob(a.foto),alt:'',loading:'lazy'}):el('span','ph');
       if(a.foto)img.onclick=()=>{$('dlgImg').src=img.src;$('dlg').showModal()};
       const n=meus().filter(t=>t.academia===a.id).length;
+      const es=new Set(a.esportes||[]),ec=el('div','echips');ec.style.gridColumn='1/-1';
+      chipsEsportes(ec,es,async()=>{if(!es.size){st.textContent='Precisa servir para pelo menos um esporte.';return}try{await api('PUT','locais/'+a.id,{esportes:[...es]});a.esportes=[...es];st.textContent='Salvo ✓'}catch(e){st.textContent=e.message}});
       tx.append(el('div',null,a.nome),el('div','hint',n+' treino'+(n===1?'':'s')),st);
       const acts=el('div');acts.style.cssText='display:grid;gap:6px';
       const lab=el('label','file',a.foto?'Trocar foto':'Pôr foto'),inp=el('input');inp.type='file';inp.accept='image/*';lab.append(inp);lab.style.padding='0 12px';
-      inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const id=await subir(f,1200,st);if(id){try{await api('PUT','locais/'+a.id,{foto:id});locais=(await api('GET','locais')).locais;render()}catch(e){st.textContent=e.message}}};
+      inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const id=await subir(f,1200,st);if(id){try{await api('PUT','locais/'+a.id,{foto:id,esportes:a.esportes});locais=(await api('GET','locais')).locais;render()}catch(e){st.textContent=e.message}}};
       const del=el('button','ghost','Apagar');del.style.minHeight='40px';
       del.onclick=async()=>{if(del.dataset.c!=='1'){del.dataset.c='1';del.textContent='Confirmar';return}try{await api('DELETE','locais/'+a.id);locais=(await api('GET','locais')).locais;render()}catch(e){st.textContent=e.message}};
-      acts.append(lab,del);r.append(img,tx,acts);box.append(r);
+      acts.append(lab,del);r.append(img,tx,acts,ec);box.append(r);
     }
   }
 }
@@ -932,7 +1071,10 @@ function renderFeed(){
     tx.append(txt,el('div','qd',haQuanto(t.fim||t.inicio)+' · '+fmtDia(t.data)+(t.local?' · 📍 '+t.local:'')));
     top.append(avatar(t.pid),tx);c.append(top);
     if(r.n.length){const nm=el('div','nums');r.n.forEach(([k,v])=>{const d=el('div'),b=el('b');b.append(v);d.append(b,k);nm.append(d)});c.append(nm)}
-    if(espDe(t)==='musculacao'&&(t.maquinas||[]).length)c.append(el('div','maqs',t.maquinas.map(m=>m.nome).join(' · ')));
+    if(espDe(t)==='musculacao'&&(t.maquinas||[]).length){
+      const cm=el('div','corpoMini'),ct=contarMusculos(t);cm.append(corpoEl(ct),listaMusculos(ct,4));c.append(cm);
+      c.append(el('div','maqs',t.maquinas.map(m=>m.nome).join(' · ')));
+    }
     if(t.dados&&t.dados.obs)c.append(el('div','maqs','“'+t.dados.obs+'”'));
     for(const x of recordes(t.pid,t))c.append(el('div','pr',x));
     if(t.fotos&&t.fotos.length){const g=el('div','big');g.append(...t.fotos.map(fotoEl));c.append(g)}

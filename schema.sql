@@ -54,7 +54,18 @@ CREATE TABLE IF NOT EXISTS academias (
   nome TEXT NOT NULL,
   foto TEXT,
   pessoa_id TEXT NOT NULL,
+  esportes TEXT NOT NULL DEFAULT '[]',
   criado TEXT NOT NULL
+);
+-- catálogo de exercícios de cada pessoa: foto do aparelho e músculos trabalhados
+CREATE TABLE IF NOT EXISTS exercicios (
+  pessoa_id TEXT NOT NULL,
+  chave TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  foto TEXT,
+  musculos TEXT NOT NULL DEFAULT '[]',
+  atualizado TEXT NOT NULL,
+  PRIMARY KEY (pessoa_id, chave)
 );
 CREATE TABLE IF NOT EXISTS treinos (
   id TEXT PRIMARY KEY,

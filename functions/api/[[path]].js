@@ -83,10 +83,17 @@ function derParaRaw(der) {
   const r = ler(), s = ler(), out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
 }
 
+const MUSCULOS = ['peito', 'ombros', 'biceps', 'triceps', 'antebraco', 'abdomen', 'costas', 'trapezio', 'lombar', 'gluteos', 'quadriceps', 'posterior', 'adutores', 'panturrilha'];
+const limparMusculos = l => (Array.isArray(l) ? [...new Set(l.filter(x => MUSCULOS.includes(x)))] : []);
+const ESPORTES_TODOS = ['musculacao', 'futebol', 'corrida', 'tenis', 'volei', 'luta'];
+const limparEsportes = l => (Array.isArray(l) ? [...new Set(l.filter(x => ESPORTES_TODOS.includes(x)))] : []);
+const chaveExercicio = n => texto(n, 80).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 function limparMaquinas(lista) {
   if (!Array.isArray(lista)) return [];
   return lista.slice(0, 60).map(m => ({
     nome: texto(m && m.nome, 80) || 'Máquina',
+    foto: m && idValido(m.foto) ? m.foto : null,
+    musculos: limparMusculos(m && m.musculos),
     inicio: texto(m && m.inicio, 40),
     fim: m && m.fim ? texto(m.fim, 40) : null,
     series: Array.isArray(m && m.series) ? m.series.slice(0, 50).map(s => ({
@@ -361,22 +368,44 @@ export async function onRequest({ request: req, env, params }) {
 
     // ---------- locais (de cada pessoa) ----------
     if (rota === 'locais' && m === 'GET') {
-      return json({ locais: (await env.DB.prepare('SELECT id, nome, foto, criado FROM academias WHERE pessoa_id = ? ORDER BY nome').bind(eu).all()).results });
+      return json({ locais: (await env.DB.prepare('SELECT id, nome, foto, esportes, criado FROM academias WHERE pessoa_id = ? ORDER BY nome').bind(eu).all()).results.map(l => ({ ...l, esportes: JSON.parse(l.esportes || '[]') })) });
     }
     if (rota === 'locais' && m === 'POST' && !id) {
       const b = await corpo(req);
       const nome = texto(b.nome, 60);
       if (!nome) return erro('Digite o nome do local.');
       if (await env.DB.prepare('SELECT 1 FROM academias WHERE pessoa_id = ? AND lower(nome) = lower(?)').bind(eu, nome).first()) return erro('Você já cadastrou esse local.');
+      const esportes = limparEsportes(b.esportes);
+      if (!esportes.length) return erro('Escolha pelo menos um esporte para esse local.');
       const aid = novoId(8);
-      await env.DB.prepare('INSERT INTO academias (id, nome, foto, pessoa_id, criado) VALUES (?, ?, ?, ?, ?)').bind(aid, nome, idValido(b.foto) ? b.foto : null, eu, agora()).run();
+      await env.DB.prepare('INSERT INTO academias (id, nome, foto, pessoa_id, esportes, criado) VALUES (?, ?, ?, ?, ?, ?)').bind(aid, nome, idValido(b.foto) ? b.foto : null, eu, JSON.stringify(esportes), agora()).run();
       return json({ id: aid });
     }
     if (rota === 'locais' && idValido(id) && (m === 'PUT' || m === 'DELETE')) {
       if (m === 'DELETE') { await env.DB.prepare('DELETE FROM academias WHERE id = ? AND pessoa_id = ?').bind(id, eu).run(); return json({ ok: true }); }
       const b = await corpo(req);
-      const r = await env.DB.prepare('UPDATE academias SET foto = ? WHERE id = ? AND pessoa_id = ?').bind(idValido(b.foto) ? b.foto : null, id, eu).run();
+      const atual = await env.DB.prepare('SELECT foto, esportes FROM academias WHERE id = ? AND pessoa_id = ?').bind(id, eu).first();
+      if (!atual) return erro('Local não encontrado.', 404);
+      const foto = 'foto' in b ? (idValido(b.foto) ? b.foto : null) : atual.foto;
+      const esportes = 'esportes' in b ? limparEsportes(b.esportes) : JSON.parse(atual.esportes || '[]');
+      if (!esportes.length) return erro('O local precisa servir para pelo menos um esporte.');
+      const r = await env.DB.prepare('UPDATE academias SET foto = ?, esportes = ? WHERE id = ? AND pessoa_id = ?').bind(foto, JSON.stringify(esportes), id, eu).run();
       return r.meta.changes ? json({ ok: true }) : erro('Local não encontrado.', 404);
+    }
+
+    // ---------- catálogo de exercícios (foto do aparelho e músculos) ----------
+    if (rota === 'exercicios' && m === 'GET') {
+      const r = (await env.DB.prepare('SELECT chave, nome, foto, musculos FROM exercicios WHERE pessoa_id = ? ORDER BY nome').bind(eu).all()).results;
+      return json({ exercicios: r.map(x => ({ ...x, musculos: JSON.parse(x.musculos || '[]') })) });
+    }
+    if (rota === 'exercicios' && m === 'PUT') {
+      const b = await corpo(req);
+      const nome = texto(b.nome, 80), chave = chaveExercicio(nome);
+      if (!chave) return erro('Nome do exercício inválido.');
+      await env.DB.prepare(`INSERT INTO exercicios (pessoa_id, chave, nome, foto, musculos, atualizado) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(pessoa_id, chave) DO UPDATE SET nome = excluded.nome, foto = excluded.foto, musculos = excluded.musculos, atualizado = excluded.atualizado`)
+        .bind(eu, chave, nome, idValido(b.foto) ? b.foto : null, JSON.stringify(limparMusculos(b.musculos)), agora()).run();
+      return json({ ok: true, chave });
     }
 
     // ---------- treinos ----------

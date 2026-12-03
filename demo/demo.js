@@ -2,7 +2,7 @@
 // Substitui a API do Cloudflare por um "banco" guardado no próprio navegador,
 // com pessoas, grupos, locais e treinos de exemplo. Não vai para o site de verdade.
 (function () {
-  const CHAVE = 'bt-demo-v1';
+  const CHAVE = 'bt-demo-v2';
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const novoId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -33,7 +33,7 @@
 
   // ---------- dados de exemplo ----------
   const NOMES = ['Victor Freire', 'Gabriel Repeke', 'Isa Mota', 'Ana Tiburcio', 'Luca Rossi', 'Victoria Cavenhaghi', 'Pedrinho', 'Mari Rosa', 'Rafa Lima'];
-  const LOCAIS_GABRIEL = ['Entreverdes', 'Smart Fit Centro', 'Academia do Condomínio', 'Parque da Cidade'];
+  const LOCAIS_GABRIEL = [['Entreverdes', ['musculacao']], ['Smart Fit Centro', ['musculacao', 'corrida']], ['Academia do Condomínio', ['musculacao']], ['Parque da Cidade', ['corrida']], ['Arena Society', ['futebol']]];
   const OUTROS_LOCAIS = { futebol: 'Arena Society', corrida: 'Parque da Cidade', tenis: 'Clube de Tênis', volei: 'Quadra da Praia', luta: 'Academia de Luta' };
   const MAQUINAS = [['Supino sentado', 26], ['Leg Press 45', 100], ['Puxada frente', 40], ['Cadeira extensora', 35], ['Rosca direta', 12], ['Desenvolvimento', 20], ['Remada baixa', 40], ['Cadeira flexora', 30], ['Tríceps polia', 20], ['Panturrilha', 50], ['Agachamento smith', 40], ['Crucifixo máquina', 25]];
   // esporte extra de cada pessoa: [esporte, vezes por semana]
@@ -48,7 +48,7 @@
       const f = 'av' + i; fotos[f] = avatarSvg(nome, i);
       pessoas.push({ id: 'p' + i, nome, foto: f, login: login(nome), senha: '123456' });
     });
-    LOCAIS_GABRIEL.forEach((nome, i) => { const f = 'ac' + i; fotos[f] = academiaSvg(nome, i); locais.push({ id: 'a' + i, nome, foto: f, pessoa_id: 'p1' }); });
+    LOCAIS_GABRIEL.forEach(([nome, esportes], i) => { const f = 'ac' + i; fotos[f] = academiaSvg(nome, i); locais.push({ id: 'a' + i, nome, foto: f, pessoa_id: 'p1', esportes }); });
     const grupos = [
       { id: 'g1', nome: 'Maromba do Biel', descricao: 'Quem treinar mais no mês escolhe o açaí 🍧', foto: null, tipo: 'competicao', dono_id: 'p1', codigo: 'MAROMBA1' },
       { id: 'g2', nome: 'Corrida de domingo', descricao: 'Treinos para a meia maratona', foto: null, tipo: 'projeto', dono_id: 'p2', codigo: 'CORRE123' },
@@ -103,7 +103,7 @@
         treinos.push({ id: 'd' + pi + '-' + d, pessoa_id: 'p' + pi, academia_id: lc ? lc.id : null, local, data: ymd(dia), inicio: ini.toISOString(), fim, maquinas, fotos: fs, esporte, dados, atualizado: new Date().toISOString() });
       }
     }
-    return { pessoas, locais, treinos, fotos, grupos, membros, sessoes: {} };
+    return { pessoas, locais, treinos, fotos, grupos, membros, exercicios: [], sessoes: {} };
   }
 
   let banco;
@@ -208,9 +208,19 @@
     if (r === 'locais' && metodo === 'POST') {
       const nome = (corpo.nome || '').trim().slice(0, 60); if (!nome) throw falha('Digite o nome do local.', 400);
       if (banco.locais.some(l => l.pessoa_id === eu.id && l.nome.toLowerCase() === nome.toLowerCase())) throw falha('Você já cadastrou esse local.', 400);
-      const l = { id: 'a' + novoId(), nome, foto: corpo.foto || null, pessoa_id: eu.id }; banco.locais.push(l); salvar(); return { id: l.id };
+      const esportes = [...new Set((corpo.esportes || []).filter(e => ['musculacao', 'futebol', 'corrida', 'tenis', 'volei', 'luta'].includes(e)))];
+      if (!esportes.length) throw falha('Marque para quais esportes esse local serve.', 400);
+      const l = { id: 'a' + novoId(), nome, foto: corpo.foto || null, pessoa_id: eu.id, esportes }; banco.locais.push(l); salvar(); return { id: l.id };
     }
-    if (r === 'locais' && metodo === 'PUT') { const l = banco.locais.find(x => x.id === id && x.pessoa_id === eu.id); if (!l) throw falha('Local não encontrado.', 404); l.foto = corpo.foto || null; salvar(); return { ok: true }; }
+    if (r === 'locais' && metodo === 'PUT') { const l = banco.locais.find(x => x.id === id && x.pessoa_id === eu.id); if (!l) throw falha('Local não encontrado.', 404); if ('foto' in corpo) l.foto = corpo.foto || null; if ('esportes' in corpo && (corpo.esportes || []).length) l.esportes = corpo.esportes; salvar(); return { ok: true }; }
+    // catálogo de aparelhos
+    if (r === 'exercicios' && metodo === 'GET') return atrasar({ exercicios: (banco.exercicios || []).filter(x => x.pessoa_id === eu.id) });
+    if (r === 'exercicios' && metodo === 'PUT') {
+      const nome = (corpo.nome || '').trim().slice(0, 60); if (!nome) throw falha('Nome do aparelho vazio.', 400);
+      const chave = nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+      banco.exercicios = (banco.exercicios || []).filter(x => !(x.pessoa_id === eu.id && x.chave === chave));
+      banco.exercicios.push({ pessoa_id: eu.id, chave, nome, foto: corpo.foto || null, musculos: corpo.musculos || [] }); salvar(); return { ok: true };
+    }
     if (r === 'locais' && metodo === 'DELETE') { banco.locais = banco.locais.filter(x => !(x.id === id && x.pessoa_id === eu.id)); salvar(); return { ok: true }; }
     // treinos
     if (r === 'treinos' && metodo === 'PUT') {
