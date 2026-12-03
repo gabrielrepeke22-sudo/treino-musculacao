@@ -2,7 +2,7 @@
 // Substitui a API do Cloudflare por um "banco" guardado no próprio navegador,
 // com pessoas, academias e treinos de exemplo. Não vai para o site de verdade.
 (function () {
-  const CHAVE = 'mb-demo-v1';
+  const CHAVE = 'mb-demo-v2';
   const SENHA = 'maromba2026';
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -65,12 +65,12 @@
         const usadas = new Set();
         for (let k = 0; k < n; k++) {
           let mq; do { mq = pick(MAQUINAS); } while (usadas.has(mq[0])); usadas.add(mq[0]);
-          const evolucao = 1 + (40 - d) * 0.006;
+          const evolucao = 1 + Math.floor((40 - d) / 13) * 0.06;
           const base = Math.round(mq[1] * forca * evolucao / 2.5) * 2.5;
           const m = { nome: mq[0], inicio: new Date(t).toISOString(), fim: null, series: [] };
           for (let s = 0; s < 3; s++) {
             t += (60 + rnd() * 90) * 1000;
-            m.series.push({ carga: base + (s === 2 && rnd() < 0.4 ? 2.5 : 0), reps: 12 - s * 2 + Math.floor(rnd() * 2), hora: new Date(t).toISOString() });
+            m.series.push({ carga: base, reps: 12 - s * 2 + Math.floor(rnd() * 2), hora: new Date(t).toISOString() });
           }
           m.fim = new Date(t).toISOString(); t += (90 + rnd() * 120) * 1000;
           maquinas.push(m);
