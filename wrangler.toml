@@ -1,8 +1,8 @@
-name = "maromba"
+name = "bora-treinar"
 pages_build_output_dir = "public"
 compatibility_date = "2026-11-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "maromba"
+database_name = "bora-treinar"
 database_id = "COLOQUE_AQUI_O_ID_DO_D1"

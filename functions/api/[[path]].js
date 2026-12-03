@@ -1,7 +1,8 @@
-// API do Projeto Maromba — Cloudflare Pages Functions + D1
-// Variáveis no Cloudflare: DB (binding D1) e SENHA (segredo com a senha do grupo).
-// - A senha do grupo só é pedida no cadastro (e para enviar a foto do cadastro).
-// - Login: usuário + senha pessoal, ou Face ID / digital (passkey / WebAuthn).
+// API do Bora Treinar — Cloudflare Pages Functions + D1
+// Variável no Cloudflare: DB (binding do banco D1). Não precisa de segredo.
+// - Qualquer pessoa cria conta (usuário + senha) e pode entrar com Face ID / digital (passkey).
+// - Grupos: entra quem tem o link de convite E é aprovado pelo dono do grupo.
+// - Treinos só aparecem para a própria pessoa e para quem está num grupo com ela.
 // - Depois de entrar, toda chamada usa o cabeçalho X-Sessao.
 
 const json = (dados, status = 200) =>
@@ -95,49 +96,72 @@ function limparMaquinas(lista) {
     })) : [],
   }));
 }
+const ESPORTES = ['musculacao', 'futebol', 'corrida', 'tenis', 'volei', 'luta'];
+function limparDados(d) {
+  d = d && typeof d === 'object' ? d : {};
+  const n = (v, max) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.min(max, Math.round(x * 100) / 100) : undefined; };
+  const out = {
+    km: n(d.km, 500), gols: n(d.gols, 99), assist: n(d.assist, 99), rounds: n(d.rounds, 99),
+    resultado: ['v', 'e', 'd'].includes(d.resultado) ? d.resultado : undefined,
+    placar: texto(d.placar, 40) || undefined, adversario: texto(d.adversario, 60) || undefined,
+    modalidade: texto(d.modalidade, 40) || undefined, tipo: texto(d.tipo, 30) || undefined, obs: texto(d.obs, 300) || undefined,
+  };
+  for (const k in out) if (out[k] === undefined) delete out[k];
+  return out;
+}
 const limparFotos = l => (Array.isArray(l) ? l.filter(idValido).slice(0, 20) : []);
 
+const codigoConvite = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(8))].map(b => a[b % a.length]).join(''); };
+const TIPOS_GRUPO = ['competicao', 'projeto'];
+async function papelEm(env, grupoId, pessoaId) {
+  if (!idValido(grupoId)) return null;
+  return env.DB.prepare('SELECT papel, status FROM membros WHERE grupo_id = ? AND pessoa_id = ?').bind(grupoId, pessoaId).first();
+}
+const corpo = async req => { try { return await req.json(); } catch (e) { return {}; } };
+
 export async function onRequest({ request: req, env, params }) {
-  const [rota, id, extra] = params.path || [];
+  const [rota, id, sub, subId] = params.path || [];
   const m = req.method;
   const url = new URL(req.url);
   const origem = url.origin, rpId = url.hostname;
   const ip = req.headers.get('cf-connecting-ip') || 'local';
-  const senhaGrupoOk = () => env.SENHA && iguais(req.headers.get('x-senha') || '', env.SENHA);
 
   try {
-    // Fotos podem ser lidas sem login (ids são aleatórios e impossíveis de adivinhar)
+    // ===================== sem login =====================
+    // Fotos podem ser lidas sem login (ids aleatórios, impossíveis de adivinhar)
     if (rota === 'fotos' && m === 'GET' && idValido(id)) {
       const f = await env.DB.prepare('SELECT tipo, bytes FROM fotos WHERE id = ?').bind(id).first();
       if (!f) return new Response('não encontrada', { status: 404 });
       return new Response(new Uint8Array(f.bytes), { headers: { 'content-type': f.tipo, 'cache-control': 'public, max-age=31536000, immutable' } });
     }
 
-    // ----- confere a senha do grupo (antes do cadastro) -----
-    if (rota === 'senha' && m === 'GET') {
-      if (await bloqueado(env, 'grupo:' + ip, 20)) return erro('Muitas tentativas. Tente daqui a pouco.', 429);
-      if (!senhaGrupoOk()) { await contarFalha(env, 'grupo:' + ip); return erro('Senha do grupo incorreta.', 401); }
-      return json({ ok: true });
+    // Prévia de um convite (nome e foto do grupo), para mostrar antes do cadastro
+    if (rota === 'convite' && m === 'GET' && id) {
+      const g = await env.DB.prepare(`SELECT g.id, g.nome, g.foto, g.tipo, g.descricao,
+          (SELECT count(*) FROM membros WHERE grupo_id = g.id AND status = 'ativo') AS membros
+        FROM grupos g WHERE g.codigo = ?`).bind(texto(id, 20).toUpperCase()).first();
+      return g ? json({ grupo: g }) : erro('Convite inválido ou expirado.', 404);
     }
 
-    // ----- cadastro -----
+    // Cadastro
     if (rota === 'pessoas' && m === 'POST' && !id) {
-      if (!senhaGrupoOk()) return erro('Senha do grupo incorreta.', 401);
-      const b = await req.json();
+      if (await bloqueado(env, 'cad:' + ip, 15)) return erro('Muitos cadastros seguidos. Tente mais tarde.', 429);
+      const b = await corpo(req);
       const nome = texto(b.nome, 40), login = texto(b.login, 20).toLowerCase(), senha = typeof b.senha === 'string' ? b.senha : '';
       if (!nome) return erro('Digite seu nome.');
       if (!loginValido(login)) return erro('Usuário: 3 a 20 letras minúsculas, números, ponto ou _.');
       if (senha.length < 6 || senha.length > 100) return erro('A senha precisa ter pelo menos 6 caracteres.');
       if (await env.DB.prepare('SELECT 1 FROM pessoas WHERE login = ?').bind(login).first()) return erro('Esse usuário já existe. Escolha outro.');
+      await contarFalha(env, 'cad:' + ip);
       const pid = novoId(8), sal = novoId(16);
-      await env.DB.prepare('INSERT INTO pessoas (id, nome, foto, login, senha_hash, senha_sal, criado) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(pid, nome, idValido(b.foto) ? b.foto : null, login, await hashSenha(senha, sal), sal, agora()).run();
+      await env.DB.prepare('INSERT INTO pessoas (id, nome, foto, login, senha_hash, senha_sal, criado) VALUES (?, ?, NULL, ?, ?, ?, ?)')
+        .bind(pid, nome, login, await hashSenha(senha, sal), sal, agora()).run();
       return json({ id: pid, sessao: await criarSessao(env, pid) });
     }
 
-    // ----- login com usuário e senha -----
+    // Login com usuário e senha
     if (rota === 'login' && m === 'POST') {
-      const b = await req.json();
+      const b = await corpo(req);
       const login = texto(b.login, 20).toLowerCase(), senha = typeof b.senha === 'string' ? b.senha : '';
       if (await bloqueado(env, 'login:' + login, 10) || await bloqueado(env, 'ip:' + ip, 30)) return erro('Muitas tentativas. Tente de novo em uma hora.', 429);
       const p = await env.DB.prepare('SELECT id, senha_hash, senha_sal FROM pessoas WHERE login = ?').bind(login).first();
@@ -148,10 +172,10 @@ export async function onRequest({ request: req, env, params }) {
       return json({ id: p.id, sessao: await criarSessao(env, p.id) });
     }
 
-    // ----- login com Face ID: 1) pedir desafio  2) enviar assinatura -----
+    // Login com Face ID: 1) pedir desafio  2) enviar assinatura
     if (rota === 'passkey' && id === 'desafio' && m === 'GET') return json({ ...(await novoDesafio(env)), rpId });
     if (rota === 'passkey' && id === 'entrar' && m === 'POST') {
-      const b = await req.json();
+      const b = await corpo(req);
       const desafio = await usarDesafio(env, b.desafio);
       if (!desafio) return erro('Tempo esgotado. Tente de novo.', 400);
       const cred = await env.DB.prepare('SELECT pessoa_id, chave, alg FROM credenciais WHERE id = ?').bind(texto(b.credId, 400)).first();
@@ -173,20 +197,7 @@ export async function onRequest({ request: req, env, params }) {
       return json({ id: cred.pessoa_id, sessao: await criarSessao(env, cred.pessoa_id) });
     }
 
-    // Envio de foto: com login, ou com a senha do grupo (foto do cadastro)
-    if (rota === 'fotos' && m === 'POST') {
-      const eu = await quemE(req, env);
-      if (!eu && !senhaGrupoOk()) return erro('Entre para enviar fotos.', 401);
-      const tipo = (req.headers.get('content-type') || '').split(';')[0];
-      if (!/^image\/(jpeg|png|webp)$/.test(tipo)) return erro('Envie uma imagem JPG, PNG ou WebP.');
-      const bytes = await req.arrayBuffer();
-      if (bytes.byteLength > 900 * 1024) return erro('Foto grande demais.');
-      const fid = novoId();
-      await env.DB.prepare('INSERT INTO fotos (id, tipo, bytes, pessoa_id, criado) VALUES (?, ?, ?, ?, ?)').bind(fid, tipo, bytes, eu, agora()).run();
-      return json({ id: fid });
-    }
-
-    // ----- daqui para baixo, só com login -----
+    // ===================== com login =====================
     const eu = await quemE(req, env);
     if (!eu) return erro('Sua sessão acabou. Entre de novo.', 401);
 
@@ -195,49 +206,26 @@ export async function onRequest({ request: req, env, params }) {
       return json({ ok: true });
     }
 
+    if (rota === 'fotos' && m === 'POST') {
+      if (await bloqueado(env, 'foto:' + eu, 120)) return erro('Muitas fotos em pouco tempo. Tente mais tarde.', 429);
+      const tipo = (req.headers.get('content-type') || '').split(';')[0];
+      if (!/^image\/(jpeg|png|webp)$/.test(tipo)) return erro('Envie uma imagem JPG, PNG ou WebP.');
+      const bytes = await req.arrayBuffer();
+      if (bytes.byteLength > 900 * 1024) return erro('Foto grande demais.');
+      await contarFalha(env, 'foto:' + eu);
+      const fid = novoId();
+      await env.DB.prepare('INSERT INTO fotos (id, tipo, bytes, pessoa_id, criado) VALUES (?, ?, ?, ?, ?)').bind(fid, tipo, bytes, eu, agora()).run();
+      return json({ id: fid });
+    }
+
     if (rota === 'eu' && m === 'GET') {
       const p = await env.DB.prepare('SELECT id, nome, foto, login FROM pessoas WHERE id = ?').bind(eu).first();
       const n = await env.DB.prepare('SELECT count(*) AS n FROM credenciais WHERE pessoa_id = ?').bind(eu).first();
       return json({ ...p, passkeys: n.n });
     }
 
-    // Ativar Face ID: 1) pedir desafio  2) enviar a chave pública gerada pelo celular
-    if (rota === 'passkey' && id === 'novo' && m === 'GET') {
-      const p = await env.DB.prepare('SELECT login, nome FROM pessoas WHERE id = ?').bind(eu).first();
-      return json({ ...(await novoDesafio(env)), rpId, usuario: { id: bytesParaB64u(new TextEncoder().encode(eu)), login: p.login, nome: p.nome } });
-    }
-    if (rota === 'passkey' && id === 'novo' && m === 'POST') {
-      const b = await req.json();
-      const desafio = await usarDesafio(env, b.desafio);
-      if (!desafio) return erro('Tempo esgotado. Tente de novo.', 400);
-      if (!conferirClientData(b64uParaBytes(b.clientDataJSON), 'webauthn.create', desafio, origem)) return erro('Verificação inválida.', 400);
-      const alg = Number(b.alg);
-      if (alg !== -7 && alg !== -257) return erro('Este aparelho usa um tipo de chave não suportado.', 400);
-      const chave = b64uParaBytes(b.chave);
-      // garante que a chave é válida antes de guardar
-      await crypto.subtle.importKey('spki', chave, alg === -7 ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-      await env.DB.prepare('INSERT OR REPLACE INTO credenciais (id, pessoa_id, chave, alg, criado) VALUES (?, ?, ?, ?, ?)')
-        .bind(texto(b.credId, 400), eu, chave, alg, agora()).run();
-      return json({ ok: true });
-    }
-
-    // Tudo de uma vez: pessoas, academias e treinos dos últimos 400 dias
-    if (rota === 'estado' && m === 'GET') {
-      const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
-      const [p, a, t] = await env.DB.batch([
-        env.DB.prepare('SELECT id, nome, foto, criado FROM pessoas ORDER BY criado'),
-        env.DB.prepare('SELECT id, nome, foto, pessoa_id, criado FROM academias ORDER BY nome'),
-        env.DB.prepare('SELECT * FROM treinos WHERE data >= ? ORDER BY inicio DESC').bind(desde),
-      ]);
-      return json({
-        pessoas: p.results,
-        academias: a.results,
-        treinos: t.results.map(r => ({ ...r, maquinas: JSON.parse(r.maquinas || '[]'), fotos: JSON.parse(r.fotos || '[]') })),
-      });
-    }
-
     if (rota === 'pessoas' && m === 'PUT' && id === eu) {
-      const b = await req.json();
+      const b = await corpo(req);
       const nome = texto(b.nome, 40);
       if (!nome) return erro('Digite seu nome.');
       await env.DB.prepare('UPDATE pessoas SET nome = ?, foto = ? WHERE id = ?').bind(nome, idValido(b.foto) ? b.foto : null, eu).run();
@@ -249,39 +237,166 @@ export async function onRequest({ request: req, env, params }) {
       return json({ ok: true });
     }
 
-    if (rota === 'academias' && m === 'POST' && !id) {
-      const b = await req.json();
-      const nome = texto(b.nome, 60);
-      if (!nome) return erro('Digite o nome da academia.');
-      const existe = await env.DB.prepare('SELECT id FROM academias WHERE lower(nome) = lower(?)').bind(nome).first();
-      if (existe) return erro('Essa academia já está cadastrada.');
-      const aid = novoId(8);
-      await env.DB.prepare('INSERT INTO academias (id, nome, foto, pessoa_id, criado) VALUES (?, ?, ?, ?, ?)')
-        .bind(aid, nome, idValido(b.foto) ? b.foto : null, eu, agora()).run();
-      return json({ id: aid });
+    // Ativar Face ID: 1) pedir desafio  2) enviar a chave pública gerada pelo celular
+    if (rota === 'passkey' && id === 'novo' && m === 'GET') {
+      const p = await env.DB.prepare('SELECT login, nome FROM pessoas WHERE id = ?').bind(eu).first();
+      return json({ ...(await novoDesafio(env)), rpId, usuario: { id: bytesParaB64u(new TextEncoder().encode(eu)), login: p.login, nome: p.nome } });
     }
-
-    if (rota === 'academias' && m === 'PUT' && idValido(id)) {
-      const b = await req.json();
-      const r = await env.DB.prepare('UPDATE academias SET foto = ? WHERE id = ? AND pessoa_id = ?').bind(idValido(b.foto) ? b.foto : null, id, eu).run();
-      return r.meta.changes ? json({ ok: true }) : erro('Só quem cadastrou pode trocar a foto.', 403);
-    }
-
-    if (rota === 'treinos' && m === 'PUT' && idValido(id)) {
-      const b = await req.json();
-      const dono = await env.DB.prepare('SELECT pessoa_id FROM treinos WHERE id = ?').bind(id).first();
-      if (dono && dono.pessoa_id !== eu) return erro('Esse treino é de outra pessoa.', 403);
-      const data = /^\d{4}-\d{2}-\d{2}$/.test(b.data) ? b.data : agora().slice(0, 10);
-      await env.DB.prepare(`INSERT INTO treinos (id, pessoa_id, academia_id, local, data, inicio, fim, maquinas, fotos, atualizado)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET academia_id = excluded.academia_id, local = excluded.local, data = excluded.data,
-          inicio = excluded.inicio, fim = excluded.fim, maquinas = excluded.maquinas, fotos = excluded.fotos, atualizado = excluded.atualizado`)
-        .bind(id, eu, idValido(b.academia) ? b.academia : null, texto(b.local, 60), data, texto(b.inicio, 40) || agora(),
-          b.fim ? texto(b.fim, 40) : null, JSON.stringify(limparMaquinas(b.maquinas)), JSON.stringify(limparFotos(b.fotos)), agora())
-        .run();
+    if (rota === 'passkey' && id === 'novo' && m === 'POST') {
+      const b = await corpo(req);
+      const desafio = await usarDesafio(env, b.desafio);
+      if (!desafio) return erro('Tempo esgotado. Tente de novo.', 400);
+      if (!conferirClientData(b64uParaBytes(b.clientDataJSON), 'webauthn.create', desafio, origem)) return erro('Verificação inválida.', 400);
+      const alg = Number(b.alg);
+      if (alg !== -7 && alg !== -257) return erro('Este aparelho usa um tipo de chave não suportado.', 400);
+      const chave = b64uParaBytes(b.chave);
+      await crypto.subtle.importKey('spki', chave, alg === -7 ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+      await env.DB.prepare('INSERT OR REPLACE INTO credenciais (id, pessoa_id, chave, alg, criado) VALUES (?, ?, ?, ?, ?)')
+        .bind(texto(b.credId, 400), eu, chave, alg, agora()).run();
       return json({ ok: true });
     }
 
+    // ---------- grupos ----------
+    if (rota === 'grupos' && m === 'GET' && !id) {
+      const gs = (await env.DB.prepare(`SELECT g.id, g.nome, g.descricao, g.foto, g.tipo, g.dono_id, g.codigo, g.criado, me.papel, me.status
+        FROM membros me JOIN grupos g ON g.id = me.grupo_id WHERE me.pessoa_id = ? ORDER BY g.nome`).bind(eu).all()).results;
+      const ids = gs.filter(g => g.status === 'ativo').map(g => g.id);
+      let ms = [];
+      if (ids.length) ms = (await env.DB.prepare(`SELECT mb.grupo_id, mb.pessoa_id, mb.papel, mb.status, p.nome, p.foto
+        FROM membros mb JOIN pessoas p ON p.id = mb.pessoa_id WHERE mb.grupo_id IN (${ids.map(() => '?').join(',')}) ORDER BY mb.criado`).bind(...ids).all()).results;
+      return json({ grupos: gs.map(g => {
+        const dono = g.papel === 'dono', ativo = g.status === 'ativo';
+        return {
+          id: g.id, nome: g.nome, descricao: g.descricao, foto: g.foto, tipo: g.tipo, papel: g.papel, status: g.status,
+          codigo: ativo ? g.codigo : null,
+          membros: ativo ? ms.filter(x => x.grupo_id === g.id && (x.status === 'ativo' || dono))
+            .map(x => ({ id: x.pessoa_id, nome: x.nome, foto: x.foto, papel: x.papel, status: x.status })) : [],
+        };
+      }) });
+    }
+    if (rota === 'grupos' && m === 'POST' && !id) {
+      const b = await corpo(req);
+      const nome = texto(b.nome, 50);
+      if (!nome) return erro('Dê um nome ao grupo.');
+      const n = await env.DB.prepare("SELECT count(*) AS n FROM membros WHERE pessoa_id = ? AND papel = 'dono'").bind(eu).first();
+      if (n.n >= 20) return erro('Você já criou o máximo de 20 grupos.');
+      const gid = novoId(8);
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO grupos (id, nome, descricao, foto, tipo, dono_id, codigo, criado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(gid, nome, texto(b.descricao, 200) || null, idValido(b.foto) ? b.foto : null, TIPOS_GRUPO.includes(b.tipo) ? b.tipo : 'competicao', eu, codigoConvite(), agora()),
+        env.DB.prepare("INSERT INTO membros (grupo_id, pessoa_id, papel, status, criado) VALUES (?, ?, 'dono', 'ativo', ?)").bind(gid, eu, agora()),
+      ]);
+      return json({ id: gid });
+    }
+    if (rota === 'grupos' && id && !sub && (m === 'PUT' || m === 'DELETE')) {
+      const pp = await papelEm(env, id, eu);
+      if (!pp || pp.papel !== 'dono') return erro('Só o dono do grupo pode fazer isso.', 403);
+      if (m === 'DELETE') {
+        await env.DB.batch([env.DB.prepare('DELETE FROM membros WHERE grupo_id = ?').bind(id), env.DB.prepare('DELETE FROM grupos WHERE id = ?').bind(id)]);
+        return json({ ok: true });
+      }
+      const b = await corpo(req);
+      const nome = texto(b.nome, 50);
+      if (!nome) return erro('Dê um nome ao grupo.');
+      await env.DB.prepare('UPDATE grupos SET nome = ?, descricao = ?, foto = ?, tipo = ? WHERE id = ?')
+        .bind(nome, texto(b.descricao, 200) || null, idValido(b.foto) ? b.foto : null, TIPOS_GRUPO.includes(b.tipo) ? b.tipo : 'competicao', id).run();
+      return json({ ok: true });
+    }
+    if (rota === 'grupos' && id && sub === 'codigo' && m === 'POST') {
+      const pp = await papelEm(env, id, eu);
+      if (!pp || pp.papel !== 'dono') return erro('Só o dono do grupo pode trocar o link.', 403);
+      const codigo = codigoConvite();
+      await env.DB.prepare('UPDATE grupos SET codigo = ? WHERE id = ?').bind(codigo, id).run();
+      return json({ codigo });
+    }
+    if (rota === 'grupos' && id && sub === 'sair' && m === 'POST') {
+      const pp = await papelEm(env, id, eu);
+      if (!pp) return json({ ok: true });
+      if (pp.papel === 'dono') return erro('Você é o dono. Para sair, apague o grupo.', 400);
+      await env.DB.prepare('DELETE FROM membros WHERE grupo_id = ? AND pessoa_id = ?').bind(id, eu).run();
+      return json({ ok: true });
+    }
+    if (rota === 'grupos' && id && sub === 'membros' && idValido(subId) && m === 'POST') {
+      const pp = await papelEm(env, id, eu);
+      if (!pp || pp.papel !== 'dono') return erro('Só o dono do grupo pode fazer isso.', 403);
+      if (subId === eu) return erro('Você é o dono do grupo.', 400);
+      const b = await corpo(req);
+      if (b.acao === 'aprovar') await env.DB.prepare("UPDATE membros SET status = 'ativo' WHERE grupo_id = ? AND pessoa_id = ?").bind(id, subId).run();
+      else if (b.acao === 'recusar' || b.acao === 'remover') await env.DB.prepare('DELETE FROM membros WHERE grupo_id = ? AND pessoa_id = ?').bind(id, subId).run();
+      else return erro('Ação inválida.');
+      return json({ ok: true });
+    }
+    // Pedir para entrar num grupo pelo código do convite
+    if (rota === 'convite' && id && sub === 'pedir' && m === 'POST') {
+      const g = await env.DB.prepare('SELECT id, nome FROM grupos WHERE codigo = ?').bind(texto(id, 20).toUpperCase()).first();
+      if (!g) return erro('Convite inválido ou expirado.', 404);
+      const ja = await papelEm(env, g.id, eu);
+      if (ja) return json({ grupo: g.id, status: ja.status });
+      const pend = await env.DB.prepare("SELECT count(*) AS n FROM membros WHERE grupo_id = ? AND status = 'pendente'").bind(g.id).first();
+      if (pend.n >= 50) return erro('Esse grupo tem pedidos demais esperando aprovação.', 429);
+      await env.DB.prepare("INSERT INTO membros (grupo_id, pessoa_id, papel, status, criado) VALUES (?, ?, 'membro', 'pendente', ?)").bind(g.id, eu, agora()).run();
+      return json({ grupo: g.id, status: 'pendente' });
+    }
+
+    // ---------- treinos visíveis: os meus + dos membros ativos do grupo escolhido ----------
+    if (rota === 'estado' && m === 'GET') {
+      const gid = url.searchParams.get('grupo');
+      let pessoasIds = [eu];
+      if (gid && gid !== 'eu') {
+        const pp = await papelEm(env, gid, eu);
+        if (!pp || pp.status !== 'ativo') return erro('Você não faz parte desse grupo.', 403);
+        pessoasIds = (await env.DB.prepare("SELECT pessoa_id FROM membros WHERE grupo_id = ? AND status = 'ativo'").bind(gid).all()).results.map(r => r.pessoa_id);
+      }
+      const q = pessoasIds.map(() => '?').join(',');
+      const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+      const [p, t] = await env.DB.batch([
+        env.DB.prepare(`SELECT id, nome, foto FROM pessoas WHERE id IN (${q})`).bind(...pessoasIds),
+        env.DB.prepare(`SELECT * FROM treinos WHERE pessoa_id IN (${q}) AND data >= ? ORDER BY inicio DESC LIMIT 3000`).bind(...pessoasIds, desde),
+      ]);
+      return json({
+        pessoas: p.results,
+        treinos: t.results.map(r => ({ ...r, maquinas: JSON.parse(r.maquinas || '[]'), fotos: JSON.parse(r.fotos || '[]'), dados: JSON.parse(r.dados || '{}') })),
+      });
+    }
+
+    // ---------- locais (de cada pessoa) ----------
+    if (rota === 'locais' && m === 'GET') {
+      return json({ locais: (await env.DB.prepare('SELECT id, nome, foto, criado FROM academias WHERE pessoa_id = ? ORDER BY nome').bind(eu).all()).results });
+    }
+    if (rota === 'locais' && m === 'POST' && !id) {
+      const b = await corpo(req);
+      const nome = texto(b.nome, 60);
+      if (!nome) return erro('Digite o nome do local.');
+      if (await env.DB.prepare('SELECT 1 FROM academias WHERE pessoa_id = ? AND lower(nome) = lower(?)').bind(eu, nome).first()) return erro('Você já cadastrou esse local.');
+      const aid = novoId(8);
+      await env.DB.prepare('INSERT INTO academias (id, nome, foto, pessoa_id, criado) VALUES (?, ?, ?, ?, ?)').bind(aid, nome, idValido(b.foto) ? b.foto : null, eu, agora()).run();
+      return json({ id: aid });
+    }
+    if (rota === 'locais' && idValido(id) && (m === 'PUT' || m === 'DELETE')) {
+      if (m === 'DELETE') { await env.DB.prepare('DELETE FROM academias WHERE id = ? AND pessoa_id = ?').bind(id, eu).run(); return json({ ok: true }); }
+      const b = await corpo(req);
+      const r = await env.DB.prepare('UPDATE academias SET foto = ? WHERE id = ? AND pessoa_id = ?').bind(idValido(b.foto) ? b.foto : null, id, eu).run();
+      return r.meta.changes ? json({ ok: true }) : erro('Local não encontrado.', 404);
+    }
+
+    // ---------- treinos ----------
+    if (rota === 'treinos' && m === 'PUT' && idValido(id)) {
+      const b = await corpo(req);
+      const dono = await env.DB.prepare('SELECT pessoa_id FROM treinos WHERE id = ?').bind(id).first();
+      if (dono && dono.pessoa_id !== eu) return erro('Esse treino é de outra pessoa.', 403);
+      const data = /^\d{4}-\d{2}-\d{2}$/.test(b.data) ? b.data : agora().slice(0, 10);
+      const esporte = ESPORTES.includes(b.esporte) ? b.esporte : 'musculacao';
+      await env.DB.prepare(`INSERT INTO treinos (id, pessoa_id, academia_id, local, data, inicio, fim, maquinas, fotos, esporte, dados, atualizado)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET academia_id = excluded.academia_id, local = excluded.local, data = excluded.data,
+          inicio = excluded.inicio, fim = excluded.fim, maquinas = excluded.maquinas, fotos = excluded.fotos,
+          esporte = excluded.esporte, dados = excluded.dados, atualizado = excluded.atualizado`)
+        .bind(id, eu, idValido(b.academia) ? b.academia : null, texto(b.local, 60), data, texto(b.inicio, 40) || agora(),
+          b.fim ? texto(b.fim, 40) : null, JSON.stringify(esporte === 'musculacao' ? limparMaquinas(b.maquinas) : []), JSON.stringify(limparFotos(b.fotos)),
+          esporte, JSON.stringify(limparDados(b.dados)), agora())
+        .run();
+      return json({ ok: true });
+    }
     if (rota === 'treinos' && m === 'DELETE' && idValido(id)) {
       await env.DB.prepare('DELETE FROM treinos WHERE id = ? AND pessoa_id = ?').bind(id, eu).run();
       return json({ ok: true });

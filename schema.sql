@@ -29,6 +29,26 @@ CREATE TABLE IF NOT EXISTS tentativas (
   quantidade INTEGER NOT NULL,
   janela TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS grupos (
+  id TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  descricao TEXT,
+  foto TEXT,
+  tipo TEXT NOT NULL DEFAULT 'competicao',
+  dono_id TEXT NOT NULL,
+  codigo TEXT NOT NULL UNIQUE,
+  criado TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS membros (
+  grupo_id TEXT NOT NULL,
+  pessoa_id TEXT NOT NULL,
+  papel TEXT NOT NULL DEFAULT 'membro',
+  status TEXT NOT NULL DEFAULT 'pendente',
+  criado TEXT NOT NULL,
+  PRIMARY KEY (grupo_id, pessoa_id)
+);
+CREATE INDEX IF NOT EXISTS membros_pessoa ON membros(pessoa_id);
+-- "academias" guarda os locais de treino de cada pessoa (academia, quadra, parque...)
 CREATE TABLE IF NOT EXISTS academias (
   id TEXT PRIMARY KEY,
   nome TEXT NOT NULL,
@@ -46,9 +66,12 @@ CREATE TABLE IF NOT EXISTS treinos (
   fim TEXT,
   maquinas TEXT NOT NULL DEFAULT '[]',
   fotos TEXT NOT NULL DEFAULT '[]',
+  esporte TEXT NOT NULL DEFAULT 'musculacao',
+  dados TEXT NOT NULL DEFAULT '{}',
   atualizado TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS treinos_data ON treinos(data);
+CREATE INDEX IF NOT EXISTS treinos_pessoa ON treinos(pessoa_id);
 CREATE TABLE IF NOT EXISTS fotos (
   id TEXT PRIMARY KEY,
   tipo TEXT NOT NULL,
