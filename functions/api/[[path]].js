@@ -1,17 +1,16 @@
 // API do Projeto Maromba — Cloudflare Pages Functions + D1
 // Variáveis no Cloudflare: DB (binding D1) e SENHA (segredo com a senha do grupo).
-// Toda chamada (menos GET de foto) exige o cabeçalho X-Senha.
-// Alterar dados de uma pessoa exige X-Pessoa + X-Token, gerados no cadastro.
+// - A senha do grupo só é pedida no cadastro (e para enviar a foto do cadastro).
+// - Login: usuário + senha pessoal, ou Face ID / digital (passkey / WebAuthn).
+// - Depois de entrar, toda chamada usa o cabeçalho X-Sessao.
 
 const json = (dados, status = 200) =>
   new Response(JSON.stringify(dados), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const erro = (msg, status = 400) => json({ erro: msg }, status);
 const agora = () => new Date().toISOString();
-const novoId = (n = 16) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
-async function hash(txt) {
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
-  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const novoId = (n = 16) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async txt => hex(await crypto.subtle.digest('SHA-256', typeof txt === 'string' ? new TextEncoder().encode(txt) : txt));
 function iguais(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -19,13 +18,68 @@ function iguais(a, b) {
 }
 const texto = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const idValido = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+const loginValido = v => typeof v === 'string' && /^[a-z0-9._]{3,20}$/.test(v);
 
+// ---------- base64url ----------
+const b64uParaBytes = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const bytesParaB64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// ---------- senha pessoal (PBKDF2) ----------
+async function hashSenha(senha, salHex) {
+  const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveBits']);
+  const sal = Uint8Array.from(salHex.match(/../g), h => parseInt(h, 16));
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 100000 }, chave, 256));
+}
+
+// ---------- limite de tentativas (contra quem tenta adivinhar senha) ----------
+async function bloqueado(env, chave, max) {
+  const janela = new Date().toISOString().slice(0, 13); // por hora
+  const r = await env.DB.prepare('SELECT quantidade, janela FROM tentativas WHERE chave = ?').bind(chave).first();
+  return r && r.janela === janela && r.quantidade >= max;
+}
+async function contarFalha(env, chave) {
+  const janela = new Date().toISOString().slice(0, 13);
+  await env.DB.prepare(`INSERT INTO tentativas (chave, quantidade, janela) VALUES (?, 1, ?)
+    ON CONFLICT(chave) DO UPDATE SET quantidade = CASE WHEN janela = excluded.janela THEN quantidade + 1 ELSE 1 END, janela = excluded.janela`)
+    .bind(chave, janela).run();
+}
+
+// ---------- sessões ----------
+async function criarSessao(env, pessoaId) {
+  const token = novoId(24);
+  await env.DB.prepare('INSERT INTO sessoes (token_hash, pessoa_id, criado) VALUES (?, ?, ?)').bind(await sha(token), pessoaId, agora()).run();
+  return token;
+}
 async function quemE(req, env) {
-  const id = req.headers.get('x-pessoa'), tok = req.headers.get('x-token');
-  if (!idValido(id) || !tok) return null;
-  const p = await env.DB.prepare('SELECT id, token_hash FROM pessoas WHERE id = ?').bind(id).first();
-  if (!p || !iguais(p.token_hash, await hash(tok))) return null;
-  return p.id;
+  const tok = req.headers.get('x-sessao');
+  if (!tok || tok.length > 100) return null;
+  const s = await env.DB.prepare('SELECT pessoa_id FROM sessoes WHERE token_hash = ?').bind(await sha(tok)).first();
+  return s ? s.pessoa_id : null;
+}
+
+// ---------- passkeys (Face ID / digital) ----------
+async function novoDesafio(env) {
+  const id = novoId(8), valor = bytesParaB64u(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.prepare("DELETE FROM desafios WHERE criado < ?").bind(new Date(Date.now() - 10 * 60e3).toISOString()).run();
+  await env.DB.prepare('INSERT INTO desafios (id, valor, criado) VALUES (?, ?, ?)').bind(id, valor, agora()).run();
+  return { id, valor };
+}
+async function usarDesafio(env, id) {
+  if (!idValido(id)) return null;
+  const d = await env.DB.prepare('SELECT valor, criado FROM desafios WHERE id = ?').bind(id).first();
+  await env.DB.prepare('DELETE FROM desafios WHERE id = ?').bind(id).run();
+  if (!d || Date.now() - new Date(d.criado).getTime() > 5 * 60e3) return null;
+  return d.valor;
+}
+function conferirClientData(cdBytes, tipo, desafio, origem) {
+  const cd = JSON.parse(new TextDecoder().decode(cdBytes));
+  return cd.type === tipo && cd.challenge === desafio && cd.origin === origem;
+}
+// Assinatura ECDSA vem em DER; o WebCrypto quer r||s com 32 bytes cada
+function derParaRaw(der) {
+  let i = 2; if (der[1] & 0x80) i += der[1] & 0x7f;
+  const ler = () => { i++; const n = der[i++]; let v = der.slice(i, i + n); i += n; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+  const r = ler(), s = ler(), out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
 }
 
 function limparMaquinas(lista) {
@@ -44,22 +98,128 @@ function limparMaquinas(lista) {
 const limparFotos = l => (Array.isArray(l) ? l.filter(idValido).slice(0, 20) : []);
 
 export async function onRequest({ request: req, env, params }) {
-  const partes = params.path || [];
-  const [rota, id] = partes;
+  const [rota, id, extra] = params.path || [];
   const m = req.method;
-
-  // Fotos podem ser lidas sem senha (ids são aleatórios e impossíveis de adivinhar)
-  if (rota === 'fotos' && m === 'GET' && idValido(id)) {
-    const f = await env.DB.prepare('SELECT tipo, bytes FROM fotos WHERE id = ?').bind(id).first();
-    if (!f) return new Response('não encontrada', { status: 404 });
-    return new Response(new Uint8Array(f.bytes), { headers: { 'content-type': f.tipo, 'cache-control': 'public, max-age=31536000, immutable' } });
-  }
-
-  if (!env.SENHA || !iguais(req.headers.get('x-senha') || '', env.SENHA)) return erro('Senha do grupo incorreta.', 401);
+  const url = new URL(req.url);
+  const origem = url.origin, rpId = url.hostname;
+  const ip = req.headers.get('cf-connecting-ip') || 'local';
+  const senhaGrupoOk = () => env.SENHA && iguais(req.headers.get('x-senha') || '', env.SENHA);
 
   try {
-    // Confere a senha
-    if (rota === 'senha' && m === 'GET') return json({ ok: true });
+    // Fotos podem ser lidas sem login (ids são aleatórios e impossíveis de adivinhar)
+    if (rota === 'fotos' && m === 'GET' && idValido(id)) {
+      const f = await env.DB.prepare('SELECT tipo, bytes FROM fotos WHERE id = ?').bind(id).first();
+      if (!f) return new Response('não encontrada', { status: 404 });
+      return new Response(new Uint8Array(f.bytes), { headers: { 'content-type': f.tipo, 'cache-control': 'public, max-age=31536000, immutable' } });
+    }
+
+    // ----- confere a senha do grupo (antes do cadastro) -----
+    if (rota === 'senha' && m === 'GET') {
+      if (await bloqueado(env, 'grupo:' + ip, 20)) return erro('Muitas tentativas. Tente daqui a pouco.', 429);
+      if (!senhaGrupoOk()) { await contarFalha(env, 'grupo:' + ip); return erro('Senha do grupo incorreta.', 401); }
+      return json({ ok: true });
+    }
+
+    // ----- cadastro -----
+    if (rota === 'pessoas' && m === 'POST' && !id) {
+      if (!senhaGrupoOk()) return erro('Senha do grupo incorreta.', 401);
+      const b = await req.json();
+      const nome = texto(b.nome, 40), login = texto(b.login, 20).toLowerCase(), senha = typeof b.senha === 'string' ? b.senha : '';
+      if (!nome) return erro('Digite seu nome.');
+      if (!loginValido(login)) return erro('Usuário: 3 a 20 letras minúsculas, números, ponto ou _.');
+      if (senha.length < 6 || senha.length > 100) return erro('A senha precisa ter pelo menos 6 caracteres.');
+      if (await env.DB.prepare('SELECT 1 FROM pessoas WHERE login = ?').bind(login).first()) return erro('Esse usuário já existe. Escolha outro.');
+      const pid = novoId(8), sal = novoId(16);
+      await env.DB.prepare('INSERT INTO pessoas (id, nome, foto, login, senha_hash, senha_sal, criado) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(pid, nome, idValido(b.foto) ? b.foto : null, login, await hashSenha(senha, sal), sal, agora()).run();
+      return json({ id: pid, sessao: await criarSessao(env, pid) });
+    }
+
+    // ----- login com usuário e senha -----
+    if (rota === 'login' && m === 'POST') {
+      const b = await req.json();
+      const login = texto(b.login, 20).toLowerCase(), senha = typeof b.senha === 'string' ? b.senha : '';
+      if (await bloqueado(env, 'login:' + login, 10) || await bloqueado(env, 'ip:' + ip, 30)) return erro('Muitas tentativas. Tente de novo em uma hora.', 429);
+      const p = await env.DB.prepare('SELECT id, senha_hash, senha_sal FROM pessoas WHERE login = ?').bind(login).first();
+      if (!p || !iguais(p.senha_hash, await hashSenha(senha, p.senha_sal))) {
+        await contarFalha(env, 'login:' + login); await contarFalha(env, 'ip:' + ip);
+        return erro('Usuário ou senha incorretos.', 401);
+      }
+      return json({ id: p.id, sessao: await criarSessao(env, p.id) });
+    }
+
+    // ----- login com Face ID: 1) pedir desafio  2) enviar assinatura -----
+    if (rota === 'passkey' && id === 'desafio' && m === 'GET') return json({ ...(await novoDesafio(env)), rpId });
+    if (rota === 'passkey' && id === 'entrar' && m === 'POST') {
+      const b = await req.json();
+      const desafio = await usarDesafio(env, b.desafio);
+      if (!desafio) return erro('Tempo esgotado. Tente de novo.', 400);
+      const cred = await env.DB.prepare('SELECT pessoa_id, chave, alg FROM credenciais WHERE id = ?').bind(texto(b.credId, 400)).first();
+      if (!cred) return erro('Face ID não cadastrado neste site. Entre com usuário e senha e ative de novo.', 401);
+      const cd = b64uParaBytes(b.clientDataJSON), ad = b64uParaBytes(b.authenticatorData), sig = b64uParaBytes(b.assinatura);
+      if (!conferirClientData(cd, 'webauthn.get', desafio, origem)) return erro('Verificação inválida.', 401);
+      const rpHash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rpId)));
+      if (!rpHash.every((v, i) => v === ad[i]) || !(ad[32] & 0x01)) return erro('Verificação inválida.', 401);
+      const dados = new Uint8Array(ad.length + 32); dados.set(ad, 0); dados.set(new Uint8Array(await crypto.subtle.digest('SHA-256', cd)), ad.length);
+      let ok = false;
+      if (cred.alg === -7) {
+        const k = await crypto.subtle.importKey('spki', new Uint8Array(cred.chave), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, derParaRaw(sig), dados);
+      } else if (cred.alg === -257) {
+        const k = await crypto.subtle.importKey('spki', new Uint8Array(cred.chave), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+        ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, sig, dados);
+      }
+      if (!ok) return erro('Verificação inválida.', 401);
+      return json({ id: cred.pessoa_id, sessao: await criarSessao(env, cred.pessoa_id) });
+    }
+
+    // Envio de foto: com login, ou com a senha do grupo (foto do cadastro)
+    if (rota === 'fotos' && m === 'POST') {
+      const eu = await quemE(req, env);
+      if (!eu && !senhaGrupoOk()) return erro('Entre para enviar fotos.', 401);
+      const tipo = (req.headers.get('content-type') || '').split(';')[0];
+      if (!/^image\/(jpeg|png|webp)$/.test(tipo)) return erro('Envie uma imagem JPG, PNG ou WebP.');
+      const bytes = await req.arrayBuffer();
+      if (bytes.byteLength > 900 * 1024) return erro('Foto grande demais.');
+      const fid = novoId();
+      await env.DB.prepare('INSERT INTO fotos (id, tipo, bytes, pessoa_id, criado) VALUES (?, ?, ?, ?, ?)').bind(fid, tipo, bytes, eu, agora()).run();
+      return json({ id: fid });
+    }
+
+    // ----- daqui para baixo, só com login -----
+    const eu = await quemE(req, env);
+    if (!eu) return erro('Sua sessão acabou. Entre de novo.', 401);
+
+    if (rota === 'sair' && m === 'POST') {
+      await env.DB.prepare('DELETE FROM sessoes WHERE token_hash = ?').bind(await sha(req.headers.get('x-sessao'))).run();
+      return json({ ok: true });
+    }
+
+    if (rota === 'eu' && m === 'GET') {
+      const p = await env.DB.prepare('SELECT id, nome, foto, login FROM pessoas WHERE id = ?').bind(eu).first();
+      const n = await env.DB.prepare('SELECT count(*) AS n FROM credenciais WHERE pessoa_id = ?').bind(eu).first();
+      return json({ ...p, passkeys: n.n });
+    }
+
+    // Ativar Face ID: 1) pedir desafio  2) enviar a chave pública gerada pelo celular
+    if (rota === 'passkey' && id === 'novo' && m === 'GET') {
+      const p = await env.DB.prepare('SELECT login, nome FROM pessoas WHERE id = ?').bind(eu).first();
+      return json({ ...(await novoDesafio(env)), rpId, usuario: { id: bytesParaB64u(new TextEncoder().encode(eu)), login: p.login, nome: p.nome } });
+    }
+    if (rota === 'passkey' && id === 'novo' && m === 'POST') {
+      const b = await req.json();
+      const desafio = await usarDesafio(env, b.desafio);
+      if (!desafio) return erro('Tempo esgotado. Tente de novo.', 400);
+      if (!conferirClientData(b64uParaBytes(b.clientDataJSON), 'webauthn.create', desafio, origem)) return erro('Verificação inválida.', 400);
+      const alg = Number(b.alg);
+      if (alg !== -7 && alg !== -257) return erro('Este aparelho usa um tipo de chave não suportado.', 400);
+      const chave = b64uParaBytes(b.chave);
+      // garante que a chave é válida antes de guardar
+      await crypto.subtle.importKey('spki', chave, alg === -7 ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+      await env.DB.prepare('INSERT OR REPLACE INTO credenciais (id, pessoa_id, chave, alg, criado) VALUES (?, ?, ?, ?, ?)')
+        .bind(texto(b.credId, 400), eu, chave, alg, agora()).run();
+      return json({ ok: true });
+    }
 
     // Tudo de uma vez: pessoas, academias e treinos dos últimos 400 dias
     if (rota === 'estado' && m === 'GET') {
@@ -76,39 +236,16 @@ export async function onRequest({ request: req, env, params }) {
       });
     }
 
-    // Envio de foto (corpo = a imagem). Liberado só com a senha, para o cadastro poder enviar foto.
-    if (rota === 'fotos' && m === 'POST') {
-      const tipo = (req.headers.get('content-type') || '').split(';')[0];
-      if (!/^image\/(jpeg|png|webp)$/.test(tipo)) return erro('Envie uma imagem JPG, PNG ou WebP.');
-      const bytes = await req.arrayBuffer();
-      if (bytes.byteLength > 900 * 1024) return erro('Foto grande demais.');
-      const fid = novoId();
-      await env.DB.prepare('INSERT INTO fotos (id, tipo, bytes, pessoa_id, criado) VALUES (?, ?, ?, ?, ?)')
-        .bind(fid, tipo, bytes, await quemE(req, env), agora()).run();
-      return json({ id: fid });
-    }
-
-    // Cadastro de pessoa
-    if (rota === 'pessoas' && m === 'POST' && !id) {
-      const b = await req.json();
-      const nome = texto(b.nome, 40);
-      if (!nome) return erro('Digite seu nome.');
-      const pid = novoId(8), token = novoId(24);
-      await env.DB.prepare('INSERT INTO pessoas (id, nome, foto, token_hash, criado) VALUES (?, ?, ?, ?, ?)')
-        .bind(pid, nome, idValido(b.foto) ? b.foto : null, await hash(token), agora()).run();
-      return json({ id: pid, token });
-    }
-
-    const eu = await quemE(req, env);
-    if (!eu) return erro('Cadastro não encontrado neste aparelho. Cadastre-se ou use seu código de acesso.', 403);
-
-    if (rota === 'eu' && m === 'GET') return json({ id: eu });
-
     if (rota === 'pessoas' && m === 'PUT' && id === eu) {
       const b = await req.json();
       const nome = texto(b.nome, 40);
       if (!nome) return erro('Digite seu nome.');
       await env.DB.prepare('UPDATE pessoas SET nome = ?, foto = ? WHERE id = ?').bind(nome, idValido(b.foto) ? b.foto : null, eu).run();
+      if (typeof b.novaSenha === 'string' && b.novaSenha) {
+        if (b.novaSenha.length < 6 || b.novaSenha.length > 100) return erro('A nova senha precisa ter pelo menos 6 caracteres.');
+        const sal = novoId(16);
+        await env.DB.prepare('UPDATE pessoas SET senha_hash = ?, senha_sal = ? WHERE id = ?').bind(await hashSenha(b.novaSenha, sal), sal, eu).run();
+      }
       return json({ ok: true });
     }
 

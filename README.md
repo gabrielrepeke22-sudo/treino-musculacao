@@ -5,7 +5,7 @@ treino com cronômetro (máquina ↵ carga ↵ repetições ↵), fotos do trein
 histórico e ranking da semana e do mês.
 
 Roda no **Cloudflare Pages** (site + API em `functions/`) com banco **D1**.
-Qualquer pessoa com o link e a **senha do grupo** consegue se cadastrar, sem login.
+Qualquer pessoa com o link e a **senha do grupo** consegue se cadastrar. Cada um entra com **usuário e senha** próprios, ou com **Face ID / digital** (passkey) depois de ativar no perfil.
 
 ## Estrutura
 - `public/index.html` – o site

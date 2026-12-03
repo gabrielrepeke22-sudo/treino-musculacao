@@ -2,7 +2,7 @@
 // Substitui a API do Cloudflare por um "banco" guardado no próprio navegador,
 // com pessoas, academias e treinos de exemplo. Não vai para o site de verdade.
 (function () {
-  const CHAVE = 'mb-demo-v2';
+  const CHAVE = 'mb-demo-v3';
   const SENHA = 'maromba2026';
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -42,7 +42,7 @@
     const fotos = {}; const pessoas = []; const academias = []; const treinos = [];
     NOMES.forEach((nome, i) => {
       const f = 'av' + i; fotos[f] = avatarSvg(nome, i);
-      pessoas.push({ id: 'p' + i, nome, foto: f, token: 'demo' + i, criado: '2026-10-01T12:00:00Z' });
+      pessoas.push({ id: 'p' + i, nome, foto: f, login: nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, ''), senha: '123456', criado: '2026-10-01T12:00:00Z' });
     });
     ACADEMIAS.forEach((nome, i) => {
       const f = 'ac' + i; fotos[f] = academiaSvg(nome, i);
@@ -82,7 +82,7 @@
         treinos.push({ id: 'd' + pi + '-' + d, pessoa_id: p.id, academia_id: g.id, local: g.nome, data: ymd(dia), inicio: ini.toISOString(), fim: emAndamento || d === 0 && t > hoje.getTime() ? null : new Date(t).toISOString(), maquinas, fotos: fs, atualizado: new Date().toISOString() });
       }
     });
-    return { pessoas, academias, treinos, fotos };
+    return { pessoas, academias, treinos, fotos, sessoes: {} };
   }
 
   let banco;
@@ -110,29 +110,45 @@
   }
 
   window.marombaFoto = id => banco.fotos[id] || '';
+  function novaSessao(pid) { const t = 's' + novoId(); banco.sessoes[t] = pid; salvar(); return { id: pid, sessao: t }; }
   window.marombaApi = async function (metodo, rota, corpo, cred) {
     const [r, id] = rota.split('/');
-    if (cred.senha !== SENHA) throw falha('Senha do grupo incorreta.', 401);
-    if (r === 'senha') return atrasar({ ok: true });
+    if (r === 'senha') { if (cred.senhaGrupo !== SENHA) throw falha('Senha do grupo incorreta.', 401); return atrasar({ ok: true }); }
+    if (r === 'pessoas' && metodo === 'POST') {
+      if (cred.senhaGrupo !== SENHA) throw falha('Senha do grupo incorreta.', 401);
+      const nome = (corpo.nome || '').trim().slice(0, 40), login = (corpo.login || '').trim().toLowerCase();
+      if (!nome) throw falha('Digite seu nome.', 400);
+      if (!/^[a-z0-9._]{3,20}$/.test(login)) throw falha('Usuário: 3 a 20 letras minúsculas, números, ponto ou _.', 400);
+      if ((corpo.senha || '').length < 6) throw falha('A senha precisa ter pelo menos 6 caracteres.', 400);
+      if (banco.pessoas.some(p => p.login === login)) throw falha('Esse usuário já existe. Escolha outro.', 400);
+      const p = { id: 'p' + novoId(), nome, foto: corpo.foto || null, login, senha: corpo.senha, criado: new Date().toISOString() };
+      banco.pessoas.push(p); return atrasar(novaSessao(p.id));
+    }
+    if (r === 'login') {
+      const p = banco.pessoas.find(x => x.login === (corpo.login || '').toLowerCase() && x.senha === corpo.senha);
+      if (!p) throw falha('Usuário ou senha incorretos.', 401);
+      return atrasar(novaSessao(p.id));
+    }
+    if (r === 'fotos' && metodo === 'POST') {
+      if (!banco.sessoes[cred.sessao] && cred.senhaGrupo !== SENHA) throw falha('Entre para enviar fotos.', 401);
+      const fid = 'up' + novoId(); banco.fotos[fid] = await paraDataUrl(corpo); salvar(); return { id: fid };
+    }
+    const euId = banco.sessoes[cred.sessao], eu = banco.pessoas.find(p => p.id === euId);
+    if (!eu) throw falha('Sua sessão acabou. Entre de novo.', 401);
+    if (r === 'sair') { delete banco.sessoes[cred.sessao]; salvar(); return { ok: true }; }
+    if (r === 'eu') return { id: eu.id, nome: eu.nome, foto: eu.foto, login: eu.login };
     if (r === 'estado') {
       return atrasar(JSON.parse(JSON.stringify({
-        pessoas: banco.pessoas.map(({ token, ...p }) => p),
+        pessoas: banco.pessoas.map(({ senha, login, ...p }) => p),
         academias: banco.academias.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
         treinos: banco.treinos.slice().sort((a, b) => b.inicio.localeCompare(a.inicio)),
       })));
     }
-    if (r === 'fotos' && metodo === 'POST') {
-      const fid = 'up' + novoId(); banco.fotos[fid] = await paraDataUrl(corpo); salvar(); return { id: fid };
+    if (r === 'pessoas' && metodo === 'PUT') {
+      eu.nome = (corpo.nome || '').trim().slice(0, 40) || eu.nome; eu.foto = corpo.foto || null;
+      if (corpo.novaSenha) { if (corpo.novaSenha.length < 6) throw falha('A nova senha precisa ter pelo menos 6 caracteres.', 400); eu.senha = corpo.novaSenha; }
+      salvar(); return { ok: true };
     }
-    if (r === 'pessoas' && metodo === 'POST') {
-      const nome = (corpo.nome || '').trim().slice(0, 40); if (!nome) throw falha('Digite seu nome.', 400);
-      const p = { id: 'p' + novoId(), nome, foto: corpo.foto || null, token: 't' + novoId(), criado: new Date().toISOString() };
-      banco.pessoas.push(p); salvar(); return { id: p.id, token: p.token };
-    }
-    const eu = banco.pessoas.find(p => p.id === cred.me && p.token === cred.token);
-    if (!eu) throw falha('Cadastro não encontrado neste aparelho.', 403);
-    if (r === 'eu') return { id: eu.id };
-    if (r === 'pessoas' && metodo === 'PUT') { eu.nome = (corpo.nome || '').trim().slice(0, 40) || eu.nome; eu.foto = corpo.foto || null; salvar(); return { ok: true }; }
     if (r === 'academias' && metodo === 'POST') {
       const nome = (corpo.nome || '').trim().slice(0, 60); if (!nome) throw falha('Digite o nome da academia.', 400);
       if (banco.academias.some(a => a.nome.toLowerCase() === nome.toLowerCase())) throw falha('Essa academia já está cadastrada.', 400);
@@ -154,20 +170,33 @@
     throw falha('Rota não encontrada.', 404);
   };
 
+  // Face ID simulado (o de verdade só funciona no site publicado)
+  window.marombaFace = {
+    ativar: async () => {
+      const s = localStorage.getItem('mb-sessao'); const pid = banco.sessoes[s]; if (!pid) throw falha('Entre primeiro.', 401);
+      banco.faceDe = pid; salvar(); return { ok: true };
+    },
+    entrar: async () => {
+      await new Promise(r => setTimeout(r, 700));
+      if (!banco.faceDe) throw falha('Nenhum Face ID ativado neste aparelho ainda.', 401);
+      return novaSessao(banco.faceDe);
+    },
+  };
+
   // ---------- faixa do modo demonstração ----------
   function entrarComo(i) {
-    const p = banco.pessoas.find(x => x.id === 'p' + i);
-    try { localStorage.setItem('mb-senha', SENHA); localStorage.setItem('mb-id', p.id); localStorage.setItem('mb-token', p.token); localStorage.setItem('mb-codigo-visto', '1'); } catch (e) { }
+    const s = novaSessao('p' + i);
+    try { localStorage.setItem('mb-sessao', s.sessao); localStorage.setItem('mb-id', s.id); } catch (e) { }
     location.reload();
   }
   function recomecar() {
-    try { ['mb-senha', 'mb-id', 'mb-token', 'mb-codigo-visto', 'treino-gym', CHAVE].forEach(k => localStorage.removeItem(k)); } catch (e) { }
+    try { ['mb-sessao', 'mb-id', 'mb-face', 'mb-desc', 'treino-gym', CHAVE].forEach(k => localStorage.removeItem(k)); } catch (e) { }
     location.reload();
   }
   document.addEventListener('DOMContentLoaded', () => {
     const f = document.createElement('div');
     f.style.cssText = 'background:#17191b;color:#f2f1ee;font:14px/1.35 Barlow,system-ui,sans-serif;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;text-align:center';
-    const t = document.createElement('span'); t.textContent = 'Modo demonstração · dados de exemplo, salvos só neste aparelho · senha: ' + SENHA;
+    const t = document.createElement('span'); t.textContent = 'Modo demonstração · dados salvos só neste aparelho · senha do grupo: ' + SENHA + ' · exemplo de login: gabriel.repeke / 123456 · Face ID simulado';
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Recomeçar demo';
     b.style.cssText = 'min-height:32px;padding:0 10px;font-size:13px;background:#333;border:1px solid #555';
     let conf = false; b.onclick = () => { if (!conf) { conf = true; b.textContent = 'Toque de novo para apagar tudo'; return; } recomecar(); };

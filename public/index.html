@@ -145,31 +145,52 @@ dialog::backdrop{background:#000c}
     </svg>
     <h1>Venha fazer parte do projeto <span>Maromba do Biel</span></h1>
     <p>Registre seus treinos, suba fotos e dispute o ranking da semana e do mês.</p>
-    <div id="botoesConv"><div><button id="querEntrar" style="min-width:220px">Se cadastrar</button></div>
-    <div><button class="ghost" id="jaTenho" style="min-width:220px;margin-top:8px">Já tenho cadastro</button></div></div>
+    <div id="botoesConv" class="grid" style="justify-items:center">
+      <button id="faceBtn" hidden style="min-width:240px">Entrar com Face ID</button>
+      <button id="querEntrar" style="min-width:240px">Se cadastrar</button>
+      <button class="ghost" id="jaTenho" style="min-width:240px">Já tenho cadastro · Entrar</button>
+    </div>
     <div class="card grid" id="cadForm" hidden>
-      <h2 id="cadTit">Seu cadastro</h2>
-      <div id="cadSenhaBox"><label for="cadSenha">Senha do grupo</label><input id="cadSenha" type="password" placeholder="Peça ao Biel" autocomplete="off"></div>
-      <div><label for="cadNome">Nome</label><input id="cadNome" placeholder="Como você quer aparecer" autocomplete="nickname"></div>
+      <h2>Seu cadastro</h2>
+      <div><label for="cadSenha">Senha do grupo</label><input id="cadSenha" type="password" placeholder="Peça ao Biel" autocomplete="off"></div>
+      <div><label for="cadNome">Nome</label><input id="cadNome" placeholder="Como você quer aparecer" autocomplete="name"></div>
+      <div><label for="cadLogin">Usuário (para entrar)</label><input id="cadLogin" placeholder="ex.: gabriel.repeke" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+      <div><label for="cadPass">Sua senha</label><input id="cadPass" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password"></div>
       <div>
         <label>Foto</label>
         <div class="fotoPrev"><span class="av g" id="cadAv">?</span><label class="file" style="flex:1">Escolher foto<input type="file" accept="image/*" id="cadFoto"></label></div>
       </div>
       <button id="cadSalvar">Entrar no projeto</button>
-      <div id="codBox" class="grid" hidden>
-        <div class="hint">Seu código de acesso, para entrar em outro celular ou se limpar o navegador. Guarde num lugar seguro:</div>
-        <input id="codTxt" readonly>
-        <button class="ghost" id="codCopiar" type="button">Copiar código</button>
-      </div>
-      <button class="ghost" id="cadCancelar" hidden>Cancelar</button>
+      <button class="ghost voltar" type="button">Voltar</button>
       <div class="status" id="cadSt"></div>
     </div>
-    <div class="card grid" id="loginForm" hidden>
-      <h2>Entrar com código</h2>
-      <div><label for="logSenha">Senha do grupo</label><input id="logSenha" type="password" autocomplete="off"></div>
-      <div><label for="logCod">Código de acesso</label><input id="logCod" placeholder="Cole aqui o seu código" autocomplete="off"></div>
+    <form class="card grid" id="loginForm" hidden>
+      <h2>Entrar</h2>
+      <div><label for="logUser">Usuário</label><input id="logUser" autocomplete="username webauthn" autocapitalize="none" spellcheck="false"></div>
+      <div><label for="logPass">Senha</label><input id="logPass" type="password" autocomplete="current-password"></div>
       <button id="logEntrar">Entrar</button>
+      <button class="ghost" type="button" id="logFace">Entrar com Face ID</button>
+      <button class="ghost voltar" type="button">Voltar</button>
       <div class="status" id="logSt"></div>
+    </form>
+    <div class="card grid" id="perfilForm" hidden>
+      <h2>Meu cadastro</h2>
+      <div class="hint" id="pfLogin"></div>
+      <div><label for="pfNome">Nome</label><input id="pfNome" autocomplete="name"></div>
+      <div>
+        <label>Foto</label>
+        <div class="fotoPrev"><span class="av g" id="pfAv">?</span><label class="file" style="flex:1">Trocar foto<input type="file" accept="image/*" id="pfFoto"></label></div>
+      </div>
+      <div><label for="pfPass">Nova senha (deixe em branco para manter)</label><input id="pfPass" type="password" autocomplete="new-password"></div>
+      <button id="pfSalvar">Salvar</button>
+      <div class="card" style="box-shadow:none;background:var(--bg)">
+        <b>Face ID / digital</b>
+        <div class="hint" id="pfFaceTxt">Entre sem digitar senha neste aparelho.</div>
+        <button class="ghost" type="button" id="pfFace" style="margin-top:8px;width:100%">Ativar Face ID neste aparelho</button>
+      </div>
+      <button class="ghost" type="button" id="pfCancelar">Voltar</button>
+      <button class="ghost" type="button" id="pfSair" style="color:var(--acc)">Sair da conta</button>
+      <div class="status" id="pfSt"></div>
     </div>
     <div class="status" id="st0" style="text-align:center">Conectando…</div>
   </section>
@@ -178,15 +199,15 @@ dialog::backdrop{background:#000c}
   <div id="app" hidden>
     <div class="topo"><h1>Maromba do Biel</h1><button class="eu" id="euBtn" title="Editar meu cadastro"></button></div>
     <div class="tabs" role="tablist">
-      <button role="tab" data-tab="treino" aria-selected="true">Treino</button>
-      <button role="tab" data-tab="feed" aria-selected="false">Feed</button>
+      <button role="tab" data-tab="feed" aria-selected="true">Feed</button>
+      <button role="tab" data-tab="treino" aria-selected="false">Treino</button>
       <button role="tab" data-tab="ranking" aria-selected="false">Ranking</button>
       <button role="tab" data-tab="evo" aria-selected="false">Evolução</button>
       <button role="tab" data-tab="hist" aria-selected="false">Histórico</button>
       <button role="tab" data-tab="acad" aria-selected="false">Academias</button>
     </div>
 
-    <section id="treino">
+    <section id="treino" hidden>
       <div class="card" id="parado">
         <h2>Onde é o treino hoje?</h2>
         <div class="gyms" id="escolheGym"></div>
@@ -231,7 +252,7 @@ dialog::backdrop{background:#000c}
       </div>
     </section>
 
-    <section id="feed" hidden>
+    <section id="feed">
       <div id="feedLista"></div>
     </section>
 
@@ -291,21 +312,23 @@ const blob=id=>window.marombaFoto?window.marombaFoto(id):'/api/fotos/'+encodeURI
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
 
 /* ---------- API ---------- */
-let senha=ls('mb-senha')||'',me=ls('mb-id')||'',token=ls('mb-token')||'';
+let sessao=ls('mb-sessao')||'',me=ls('mb-id')||'',senhaGrupo='';
 async function api(metodo,rota,corpo,tipo){
-  if(window.marombaApi)return window.marombaApi(metodo,rota,corpo,{senha,me,token});
-  const h={'x-senha':senha};if(me&&token){h['x-pessoa']=me;h['x-token']=token}
+  if(window.marombaApi)return window.marombaApi(metodo,rota,corpo,{sessao,senhaGrupo});
+  const h={};if(sessao)h['x-sessao']=sessao;if(senhaGrupo)h['x-senha']=senhaGrupo;
   let body;if(corpo instanceof Blob){body=corpo;h['content-type']=tipo||corpo.type||'image/jpeg'}else if(corpo){body=JSON.stringify(corpo);h['content-type']='application/json'}
   const r=await fetch('/api/'+rota,{method:metodo,headers:h,body});
   let d={};try{d=await r.json()}catch(e){}
-  if(!r.ok){const e=new Error(d.erro||('Erro '+r.status));e.status=r.status;throw e}
+  if(!r.ok){const e=new Error(d.erro||('Erro '+r.status));e.status=r.status;if(r.status===401&&sessao&&!['login','senha','pessoas','passkey/entrar'].includes(rota))sairLocal('Sua sessão acabou. Entre de novo.');throw e}
   return d;
 }
+function entrou(d){sessao=d.sessao;me=d.id;ls('mb-sessao',sessao);ls('mb-id',me);senhaGrupo=''}
+function sairLocal(msg){sessao='';me='';ls('mb-sessao',null);ls('mb-id',null);atual=null;for(const k in pessoas)delete pessoas[k];mostrarConvite();if(msg)$('st0').textContent=msg}
 
 const pessoas={};   // id -> {perfil:{nome,foto}, treinos:[]}
 let academias=[];
 let atual=null,fresh=null,fila=Promise.resolve(),gymSel=ls('treino-gym');
-let aba='treino',per='semana',met='treinos',quem='todos';
+let aba='feed',per='semana',met='treinos',quem='todos';
 
 /* ---------- fotos ---------- */
 function reduzir(file,lado){return new Promise(res=>{
@@ -327,58 +350,116 @@ function avatar(pid,grande){
 }
 const nome=pid=>{const n=(pessoas[pid]&&pessoas[pid].perfil&&pessoas[pid].perfil.nome)||'Sem nome';return pid===me?n+' (você)':n};
 
-/* ---------- cadastro / login ---------- */
-let cadFotoId=null,editando=false;
-$('cadSenha').value=senha;
-$('querEntrar').onclick=()=>{$('botoesConv').hidden=true;$('cadForm').hidden=false;$('loginForm').hidden=true;(senha?$('cadNome'):$('cadSenha')).focus()};
-$('jaTenho').onclick=()=>{$('botoesConv').hidden=true;$('loginForm').hidden=false;$('cadForm').hidden=true;$('logSenha').value=senha;$('logSenha').focus()};
-async function conferirSenha(s,st){
-  senha=s;try{await api('GET','senha');ls('mb-senha',s);return true}catch(e){st.textContent=e.status===401?'Senha do grupo incorreta.':'Sem conexão: '+e.message;return false}
+/* ---------- convite, cadastro, login e perfil ---------- */
+const temFace=()=>ls('mb-face')==='1';
+function mostrarConvite(){
+  $('app').hidden=true;$('convite').hidden=false;
+  ['cadForm','loginForm','perfilForm'].forEach(i=>$(i).hidden=true);$('botoesConv').hidden=false;
+  $('faceBtn').hidden=!temFace()||!faceDisponivel();$('logFace').hidden=!faceDisponivel();
+  $('st0').textContent='';
 }
+document.querySelectorAll('.voltar').forEach(b=>b.onclick=mostrarConvite);
+$('querEntrar').onclick=()=>{$('botoesConv').hidden=true;$('cadForm').hidden=false;$('cadSenha').focus()};
+$('jaTenho').onclick=()=>{$('botoesConv').hidden=true;$('loginForm').hidden=false;$('logUser').focus()};
+let cadFotoId=null;
 $('cadFoto').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  if(!editando&&!(await conferirSenha($('cadSenha').value.trim(),$('cadSt'))))return;
+  senhaGrupo=$('cadSenha').value.trim();
+  try{await api('GET','senha')}catch(er){$('cadSt').textContent=er.message;return}
   const id=await subir(f,600,$('cadSt'));if(!id)return;cadFotoId=id;
   const i=el('img','av g');i.src=blob(id);i.id='cadAv';$('cadAv').replaceWith(i);
 };
-$('cadNome').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('cadSalvar').click()}});
+$('cadLogin').addEventListener('input',e=>{const v=e.target.value.toLowerCase().replace(/[^a-z0-9._]/g,'');if(v!==e.target.value)e.target.value=v});
 $('cadSalvar').onclick=async()=>{
-  const n=$('cadNome').value.trim();if(!n){$('cadSt').textContent='Digite seu nome.';$('cadNome').focus();return}
-  $('cadSalvar').disabled=true;
+  const st=$('cadSt'),nome=$('cadNome').value.trim(),login=$('cadLogin').value.trim(),pass=$('cadPass').value;
+  if(!$('cadSenha').value.trim()){st.textContent='Digite a senha do grupo.';$('cadSenha').focus();return}
+  if(!nome){st.textContent='Digite seu nome.';$('cadNome').focus();return}
+  if(login.length<3){st.textContent='Escolha um usuário com pelo menos 3 caracteres.';$('cadLogin').focus();return}
+  if(pass.length<6){st.textContent='A senha precisa ter pelo menos 6 caracteres.';$('cadPass').focus();return}
+  $('cadSalvar').disabled=true;st.textContent='Criando…';
   try{
-    if(editando){await api('PUT','pessoas/'+me,{nome:n,foto:cadFotoId});}
-    else{
-      if(!(await conferirSenha($('cadSenha').value.trim(),$('cadSt')))){$('cadSalvar').disabled=false;return}
-      const r=await api('POST','pessoas',{nome:n,foto:cadFotoId});me=r.id;token=r.token;ls('mb-id',me);ls('mb-token',token);
-    }
+    senhaGrupo=$('cadSenha').value.trim();
+    entrou(await api('POST','pessoas',{nome,login,senha:pass,foto:cadFotoId}));
+    $('cadPass').value='';st.textContent='';
     await carregar();mostrarTela();
-  }catch(e){$('cadSt').textContent=e.message}
+    if(faceDisponivel())setTimeout(()=>abrirPerfil('Pronto! Quer ativar o Face ID para entrar sem senha?'),300);
+  }catch(e){st.textContent=e.message}
   $('cadSalvar').disabled=false;
 };
-$('logEntrar').onclick=async()=>{
-  const st=$('logSt');if(!(await conferirSenha($('logSenha').value.trim(),st)))return;
-  const c=$('logCod').value.trim().split('.');if(c.length!==2){st.textContent='Código inválido.';return}
-  me=c[0];token=c[1];
-  try{await api('GET','eu');ls('mb-id',me);ls('mb-token',token);await carregar();mostrarTela()}
-  catch(e){me='';token='';st.textContent='Código não encontrado.'}
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();const st=$('logSt');
+  const login=$('logUser').value.trim().toLowerCase(),pass=$('logPass').value;
+  if(!login||!pass){st.textContent='Digite usuário e senha.';return}
+  $('logEntrar').disabled=true;st.textContent='Entrando…';
+  try{entrou(await api('POST','login',{login,senha:pass}));$('logPass').value='';st.textContent='';await carregar();mostrarTela()}
+  catch(er){st.textContent=er.message}
+  $('logEntrar').disabled=false;
+});
+
+/* ----- Face ID (passkeys / WebAuthn) ----- */
+const b64u={de:s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))},para:b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+function faceDisponivel(){return !!(window.marombaFace||(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext))}
+async function entrarComFace(st){
+  st.textContent='Aguardando o Face ID…';
+  try{
+    let d;
+    if(window.marombaFace)d=await window.marombaFace.entrar();
+    else{
+      const ch=await api('GET','passkey/desafio');
+      const c=await navigator.credentials.get({publicKey:{challenge:b64u.de(ch.valor),rpId:ch.rpId,userVerification:'required',timeout:60000}});
+      d=await api('POST','passkey/entrar',{desafio:ch.id,credId:c.id,clientDataJSON:b64u.para(c.response.clientDataJSON),authenticatorData:b64u.para(c.response.authenticatorData),assinatura:b64u.para(c.response.signature)});
+    }
+    entrou(d);ls('mb-face','1');st.textContent='';await carregar();mostrarTela();
+  }catch(e){st.textContent=e.name==='NotAllowedError'?'Face ID cancelado.':(e.message||'Não foi possível usar o Face ID.')}
+}
+$('faceBtn').onclick=()=>entrarComFace($('st0'));
+$('logFace').onclick=()=>entrarComFace($('logSt'));
+async function ativarFace(){
+  const st=$('pfSt');st.textContent='Aguardando o Face ID…';
+  try{
+    if(window.marombaFace)await window.marombaFace.ativar();
+    else{
+      const n=await api('GET','passkey/novo');
+      const c=await navigator.credentials.create({publicKey:{challenge:b64u.de(n.valor),rp:{id:n.rpId,name:'Maromba do Biel'},
+        user:{id:b64u.de(n.usuario.id),name:n.usuario.login,displayName:n.usuario.nome},
+        pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+        authenticatorSelection:{residentKey:'required',userVerification:'required'},timeout:60000}});
+      const r=c.response;
+      if(!r.getPublicKey){st.textContent='Este navegador não suporta. Atualize o iOS/Android.';return}
+      await api('POST','passkey/novo',{desafio:n.id,credId:c.id,clientDataJSON:b64u.para(r.clientDataJSON),chave:b64u.para(r.getPublicKey()),alg:r.getPublicKeyAlgorithm()});
+    }
+    ls('mb-face','1');st.textContent='Face ID ativado ✓ Na próxima vez, toque em "Entrar com Face ID".';$('pfFace').textContent='Ativar de novo neste aparelho';
+  }catch(e){st.textContent=e.name==='NotAllowedError'?'Face ID cancelado.':(e.message||'Não foi possível ativar.')}
+}
+$('pfFace').onclick=ativarFace;
+
+/* ----- perfil ----- */
+let pfFotoId=null;
+async function abrirPerfil(msg){
+  const p=pessoas[me].perfil||{};pfFotoId=p.foto||null;$('pfNome').value=p.nome||'';$('pfPass').value='';
+  $('pfAv').replaceWith(Object.assign(avatar(me,true),{id:'pfAv'}));
+  $('pfSt').textContent=msg||'';$('pfFace').hidden=!faceDisponivel();
+  $('pfFaceTxt').textContent=faceDisponivel()?(temFace()?'Já ativado neste aparelho.':'Entre sem digitar senha neste aparelho.'):'Este navegador não permite Face ID.';
+  $('pfFace').textContent=temFace()?'Ativar de novo neste aparelho':'Ativar Face ID neste aparelho';
+  $('app').hidden=true;$('convite').hidden=false;$('botoesConv').hidden=true;['cadForm','loginForm'].forEach(i=>$(i).hidden=true);$('perfilForm').hidden=false;
+  try{const eu=await api('GET','eu');$('pfLogin').textContent='Usuário: '+eu.login}catch(e){}
+}
+$('euBtn').onclick=()=>abrirPerfil();
+$('pfFoto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const id=await subir(f,600,$('pfSt'));if(!id)return;pfFotoId=id;const i=el('img','av g');i.src=blob(id);i.id='pfAv';$('pfAv').replaceWith(i)};
+$('pfSalvar').onclick=async()=>{
+  const n=$('pfNome').value.trim();if(!n){$('pfSt').textContent='Digite seu nome.';return}
+  $('pfSalvar').disabled=true;
+  try{await api('PUT','pessoas/'+me,{nome:n,foto:pfFotoId,novaSenha:$('pfPass').value});$('pfPass').value='';await carregar();mostrarTela()}
+  catch(e){$('pfSt').textContent=e.message}
+  $('pfSalvar').disabled=false;
 };
-$('codCopiar').onclick=async()=>{try{await navigator.clipboard.writeText($('codTxt').value);$('codCopiar').textContent='Copiado ✓'}catch(e){$('codTxt').select()}};
-$('euBtn').onclick=()=>{
-  editando=true;const p=pessoas[me].perfil||{};cadFotoId=p.foto||null;$('cadNome').value=p.nome||'';
-  $('cadAv').replaceWith(Object.assign(avatar(me,true),{id:'cadAv'}));
-  $('cadSenhaBox').hidden=true;$('codBox').hidden=false;$('codTxt').value=me+'.'+token;$('codCopiar').textContent='Copiar código';
-  $('cadTit').textContent='Editar cadastro';$('cadSalvar').textContent='Salvar';$('cadCancelar').hidden=false;
-  $('botoesConv').hidden=true;$('loginForm').hidden=true;$('cadForm').hidden=false;$('app').hidden=true;$('convite').hidden=false;
-};
-$('cadCancelar').onclick=()=>mostrarTela();
+$('pfCancelar').onclick=()=>mostrarTela();
+$('pfSair').onclick=async()=>{try{await api('POST','sair')}catch(e){}sairLocal()};
 function mostrarTela(){
   const cad=!!(me&&pessoas[me]&&pessoas[me].perfil.nome);
-  $('convite').hidden=cad;$('app').hidden=!cad;
-  if(cad){
-    if(editando){editando=false;$('cadCancelar').hidden=true;$('cadTit').textContent='Seu cadastro';$('cadSalvar').textContent='Entrar no projeto'}
-    $('euBtn').replaceChildren(avatar(me),el('span',null,pessoas[me].perfil.nome));render();
-    if(!ls('mb-codigo-visto')){ls('mb-codigo-visto','1');setTimeout(()=>$('euBtn').click(),300)}
-  }
+  if(!cad){mostrarConvite();return}
+  $('convite').hidden=true;$('app').hidden=false;
+  $('euBtn').replaceChildren(avatar(me),el('span',null,pessoas[me].perfil.nome.split(' ')[0]));render();
 }
 
 /* ---------- carregar dados ---------- */
@@ -392,8 +473,8 @@ async function carregar(){
   if(me&&pessoas[me]&&!atual){const a=pessoas[me].treinos.find(t=>!t.fim);if(a){atual=JSON.parse(JSON.stringify(a));mostrarAtivo()}}
   render();
 }
-setInterval(()=>{if(senha&&document.visibilityState==='visible')carregar().catch(()=>{})},20000);
-document.addEventListener('visibilitychange',()=>{if(senha&&document.visibilityState==='visible')carregar().catch(()=>{})});
+setInterval(()=>{if(sessao&&document.visibilityState==='visible')carregar().catch(()=>{})},20000);
+document.addEventListener('visibilitychange',()=>{if(sessao&&document.visibilityState==='visible')carregar().catch(()=>{})});
 
 /* ---------- abas ---------- */
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
@@ -717,11 +798,12 @@ function desenharEvo(){
 evoRO=new ResizeObserver(()=>{if(aba==='evo')desenharEvo()});evoRO.observe(evoFig);
 
 /* ---------- início ---------- */
-$('convite').hidden=false;$('st0').textContent='';
+mostrarConvite();
 (async()=>{
-  if(!senha)return;
+  if(!sessao)return;
+  $('st0').textContent='Carregando…';
   try{await carregar();mostrarTela()}
-  catch(e){if(e.status===401){senha='';ls('mb-senha',null)}else $('st0').textContent='Sem conexão: '+e.message}
+  catch(e){if(e.status!==401)$('st0').textContent='Sem conexão: '+e.message}
 })();
 }
 </script>
