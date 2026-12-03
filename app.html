@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treino de Musculação</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: direto, de academia, sem enfeite — ficha de treino que se usa entre séries
+   IDEA: a ficha de treino presa na prancheta, com as anilhas como marcador de carga
+   PICTURE: o próprio formulário no topo, com a "última vez" daquela máquina em destaque
+   COLOUR and TYPE: borracha grafite, giz branco, vermelho de anilha; Barlow Condensed + Barlow
+   LAYOUT: uma coluna; formulário, depois histórico agrupado por dia; filtro por máquina */
+:root{color-scheme:light dark;--bg:light-dark(#f2f1ee,#17191b);--card:light-dark(#fff,#22252800);--panel:light-dark(#fff,#212427);--ink:light-dark(#17191b,#f2f1ee);--mute:light-dark(#5d6166,#a3a8ad);--line:light-dark(#dcdad5,#33373b);--acc:#d63a24;--acc2:light-dark(#fbe6e2,#3a2320)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:640px;margin:0 auto;padding:clamp(18px,4vw,40px) 16px 48px}
+h1{font:700 40px/1.05 "Barlow Condensed",sans-serif;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:14px;box-shadow:0 8px 24px -16px #0006}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
+input,select{width:100%;font:inherit;font-size:16px;padding:11px 12px;min-height:46px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 55%,transparent);outline-offset:1px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.last{background:var(--acc2);border-radius:9px;padding:10px 12px;font-size:15px;display:none}
+.last b{font:700 22px/1 "Barlow Condensed",sans-serif;color:var(--acc);margin-right:4px}
+.step{display:flex;gap:6px;margin-top:6px}
+.step button{flex:1;min-height:40px;padding:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-weight:600}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 18px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.status{font-size:13px;color:var(--mute);min-height:18px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:30px 0 8px}
+.bar h2{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0;flex:1 1 160px}
+.bar select{width:auto;flex:1 1 180px}
+.day{margin-top:18px}
+.day h3{font-size:14px;font-weight:600;color:var(--mute);margin:0 0 6px;text-transform:capitalize}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.item .m{font-weight:600}.item .l{font-size:13px;color:var(--mute)}
+.item .n{font:700 22px/1 "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.item .n small{font:500 14px Barlow,sans-serif;color:var(--mute)}
+.item button{min-height:44px;width:44px;padding:0;background:transparent;color:var(--mute);font-size:22px}
+.empty{color:var(--mute);padding:24px 0;text-align:center}
+.foot{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+textarea{width:100%;min-height:120px;margin-top:10px;font:13px ui-monospace,monospace;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);display:none}
+@media(prefers-reduced-motion:no-preference){.item.new{animation:in .5s ease}@keyframes in{from{background:var(--acc2)}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Treino de musculação</h1>
+  <p class="sub">Registre cada série: máquina, carga, repetições e local.</p>
+
+  <form id="f" autocomplete="off">
+    <div>
+      <label for="maq">Máquina</label>
+      <input id="maq" list="maqs" placeholder="Ex.: Leg Press 45" required>
+      <datalist id="maqs"></datalist>
+    </div>
+    <div class="last" id="last"></div>
+    <div class="row">
+      <div>
+        <label for="carga">Carga (kg)</label>
+        <input id="carga" type="number" inputmode="decimal" step="0.5" min="0" required>
+        <div class="step"><button type="button" data-c="-5">−5</button><button type="button" data-c="-2.5">−2,5</button><button type="button" data-c="2.5">+2,5</button><button type="button" data-c="5">+5</button></div>
+      </div>
+      <div>
+        <label for="reps">Repetições</label>
+        <input id="reps" type="number" inputmode="numeric" min="1" required>
+        <div class="step"><button type="button" data-r="-1">−1</button><button type="button" data-r="1">+1</button></div>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="local">Local</label>
+        <input id="local" list="locais" placeholder="Ex.: Academia Centro" required>
+        <datalist id="locais"></datalist>
+      </div>
+      <div>
+        <label for="data">Data</label>
+        <input id="data" type="date" required>
+      </div>
+    </div>
+    <button id="salvar">Salvar série</button>
+    <div class="status" id="st">Conectando…</div>
+  </form>
+
+  <div class="bar">
+    <h2>Histórico</h2>
+    <select id="filtro" aria-label="Filtrar por máquina"><option value="">Todas as máquinas</option></select>
+  </div>
+  <div id="lista"><p class="empty">Carregando…</p></div>
+
+  <div class="foot">
+    <button class="ghost" id="csv" type="button">Copiar CSV</button>
+    <span class="status" id="cst"></span>
+  </div>
+  <textarea id="csvbox" readonly aria-label="CSV"></textarea>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+$('data').value=hoje();
+try{const p=JSON.parse(localStorage.getItem('treino-ult')||'{}');if(p.local)$('local').value=p.local}catch(e){}
+let rows=[],col=null,fresh=null;
+const LK='treinos-local';
+const lerLocal=()=>{try{return JSON.parse(localStorage.getItem(LK)||'[]')}catch(e){return[]}};
+const gravarLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(rows))}catch(e){}};
+const num=v=>String(v).replace('.',',');
+const fmtDia=s=>{const[y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);return s===hoje()?'Hoje':dt.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'short'})};
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+const ord=a=>a.slice().sort((x,y)=>(y.data+y.ts).localeCompare(x.data+x.ts));
+
+function opts(id,vals){const dl=$(id);dl.replaceChildren(...vals.map(v=>{const o=el('option');o.value=v;return o}))}
+function render(){
+  const maqs=[...new Set(ord(rows).map(r=>r.maquina))];
+  opts('maqs',maqs);opts('locais',[...new Set(ord(rows).map(r=>r.local))]);
+  const fs=$('filtro'),cur=fs.value;
+  fs.replaceChildren(el('option',null,'Todas as máquinas'),...maqs.slice().sort().map(m=>{const o=el('option',null,m);o.value=m;return o}));
+  fs.firstChild.value='';fs.value=maqs.includes(cur)?cur:'';
+  const list=ord(rows).filter(r=>!fs.value||r.maquina===fs.value);
+  const box=$('lista');box.replaceChildren();
+  if(!list.length){box.append(el('p','empty',rows.length?'Nada para esta máquina.':'Nenhuma série ainda. Preencha o formulário acima.'));}
+  let dia=null,sec;
+  for(const r of list){
+    if(r.data!==dia){dia=r.data;sec=el('div','day');sec.append(el('h3',null,fmtDia(dia)));box.append(sec)}
+    const it=el('div','item'+(r.id===fresh?' new':''));
+    const a=el('div');a.append(el('div','m',r.maquina),el('div','l',r.local));
+    const n=el('div','n');n.append(num(r.carga),el('small',null,' kg × '),String(r.reps));
+    const b=el('button',null,'×');b.type='button';b.title='Apagar';b.setAttribute('aria-label','Apagar '+r.maquina);
+    b.onclick=()=>apagar(r);
+    it.append(a,n,b);sec.append(it);
+  }
+  mostrarUltima();
+}
+function mostrarUltima(){
+  const m=$('maq').value.trim().toLowerCase(),box=$('last');
+  const u=m&&ord(rows).find(r=>r.maquina.toLowerCase()===m);
+  if(!u){box.style.display='none';return}
+  box.replaceChildren(el('span',null,'Última vez: '),el('b',null,num(u.carga)+' kg'),el('span',null,' × '+u.reps+' reps · '+fmtDia(u.data).toLowerCase()));
+  box.style.display='block';
+}
+$('maq').addEventListener('input',mostrarUltima);
+$('maq').addEventListener('change',()=>{
+  const m=$('maq').value.trim().toLowerCase();const u=ord(rows).find(r=>r.maquina.toLowerCase()===m);
+  if(u&&!$('carga').value){$('carga').value=u.carga;$('reps').value=u.reps}
+});
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{$('carga').value=Math.max(0,(+$('carga').value||0)+ +b.dataset.c)});
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{$('reps').value=Math.max(1,(+$('reps').value||0)+ +b.dataset.r)});
+$('filtro').onchange=render;
+
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const r={maquina:$('maq').value.trim(),carga:+$('carga').value,reps:+$('reps').value,local:$('local').value.trim(),data:$('data').value,ts:new Date().toISOString()};
+  if(!r.maquina||!r.local)return;
+  try{localStorage.setItem('treino-ult',JSON.stringify({local:r.local}))}catch(e){}
+  $('salvar').disabled=true;
+  try{
+    if(col){const ref=col.doc();r.id=ref.id;fresh=r.id;await ref.set(r);$('st').textContent='Salvo ✓'}
+    else{r.id='l'+Date.now();fresh=r.id;rows.push(r);gravarLocal();render();$('st').textContent='Salvo neste aparelho ✓'}
+  }catch(err){$('st').textContent='Não foi possível salvar: '+(err&&err.message||'erro')}
+  $('salvar').disabled=false;$('reps').focus();
+});
+async function apagar(r){
+  if(col){try{await col.doc(r.id).delete()}catch(e){$('st').textContent='Não foi possível apagar.'}}
+  else{rows=rows.filter(x=>x!==r);gravarLocal();render()}
+}
+$('csv').onclick=async()=>{
+  const q=v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
+  const csv='data,maquina,carga_kg,repeticoes,local\n'+ord(rows).reverse().map(r=>[r.data,r.maquina,r.carga,r.reps,r.local].map(q).join(',')).join('\n');
+  const t=$('csvbox');t.value=csv;
+  try{await navigator.clipboard.writeText(csv);$('cst').textContent='Copiado ✓'}
+  catch(e){t.style.display='block';t.select();$('cst').textContent='Selecione e copie o texto abaixo.'}
+};
+
+(async()=>{
+  let db=null;
+  try{db=window.claude?await window.claude.use('db'):null}catch(e){}
+  if(!db){rows=lerLocal();$('st').textContent='Salvando só neste aparelho.';render();return}
+  col=db.collection('treinos');
+  const timer=setTimeout(()=>{$('st').textContent='Sem conexão com os dados ainda…'},10000);
+  col.onSnapshot(s=>{
+    rows=s.docs.map(d=>({...d.data(),id:d.id}));
+    if(!s.metadata.fromCache){clearTimeout(timer);if($('st').textContent.startsWith('Conectando')||$('st').textContent.startsWith('Sem'))$('st').textContent='Sincronizado — abre igual no celular e no PC.'}
+    render();
+  },err=>{clearTimeout(timer);$('st').textContent='Erro ao carregar os dados ('+err.code+').'});
+})();
+}
+</script>
+</body>
+</html>
