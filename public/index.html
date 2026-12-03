@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maromba do Biel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: direto, de academia — feito para usar entre uma série e outra, com a mão suada
+   IDEA: a ficha de treino na prancheta, com cronômetro e placar da turma
+   PICTURE: convite em pôster na chegada; depois o próprio treino em andamento, cronômetro grande
+   COLOUR and TYPE: borracha grafite, giz branco, vermelho de anilha; Barlow Condensed + Barlow
+   LAYOUT: uma coluna; abas Treino / Ranking / Histórico / Academias no topo */
+:root{color-scheme:light dark;--bg:light-dark(#f2f1ee,#17191b);--panel:light-dark(#fff,#212427);--ink:light-dark(#17191b,#f2f1ee);--mute:light-dark(#5d6166,#a3a8ad);--line:light-dark(#dcdad5,#34383c);--acc:#d63a24;--acc2:light-dark(#fbe6e2,#3a2320)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 56px}
+h2{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px}
+.topo h1{font:800 30px/1 "Barlow Condensed",sans-serif;margin:0}
+.eu{display:flex;align-items:center;gap:8px;background:none;color:var(--ink);padding:0 4px;min-height:44px}
+.av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:var(--acc);color:#fff;display:inline-grid;place-items:center;font:700 18px "Barlow Condensed",sans-serif}
+.av.g{width:56px;height:56px;font-size:24px}
+.tabs{display:flex;gap:6px;margin-bottom:16px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2}
+.tabs button{flex:1;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:0 6px;font-size:15px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 8px 24px -18px #0007}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+input{width:100%;font:inherit;font-size:18px;padding:10px 12px;min-height:50px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+input:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 55%,transparent);outline-offset:1px}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 16px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.5}
+.grid{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.hint{font-size:13px;color:var(--mute)}
+.status{font-size:13px;color:var(--mute);min-height:18px;margin-top:6px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.acts>*{flex:1 1 140px}
+.file{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);border-radius:10px;min-height:48px;font-weight:600;cursor:pointer;margin:0}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+/* convite */
+.convite{min-height:calc(100vh - 40px);display:grid;align-content:center;gap:18px;text-align:center;padding:24px 8px}
+.convite .placa{width:min(260px,70vw);margin:0 auto}
+.convite h1{font:800 clamp(40px,11vw,60px)/1 "Barlow Condensed",sans-serif;margin:0;text-wrap:balance}
+.convite h1 span{color:var(--acc)}
+.convite p{margin:0;color:var(--mute);font-size:17px}
+.convite .card{text-align:left}
+.fotoPrev{display:flex;align-items:center;gap:12px}
+/* treino */
+.clock{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.clock .t{font:700 52px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.clock .s{color:var(--mute);font-size:14px}
+.gyms{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:8px 0}
+.gym{position:relative;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);color:var(--ink);padding:0;min-height:0;text-align:left;display:block}
+.gym .img{aspect-ratio:4/3;width:100%;object-fit:cover;display:block;background:linear-gradient(135deg,#2b2f33,#46494d)}
+.gym .nm{display:block;padding:8px 10px;font-weight:600;font-size:15px;line-height:1.2}
+.gym[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.last{background:var(--acc2);border-radius:9px;padding:8px 12px;font-size:15px}
+.last b{color:var(--acc)}
+.mq{border-top:1px solid var(--line);padding:12px 0 4px}
+.mq .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.mq .h b{font-size:17px}.mq .h span{font-size:13px;color:var(--mute);white-space:nowrap}
+.sr{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}
+.sr .n{font:700 19px/1.2 "Barlow Condensed",sans-serif;white-space:nowrap}
+.sr .x{color:var(--mute);font-size:14px}
+.fotos{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.fotos img{height:96px;width:96px;object-fit:cover;border-radius:10px;flex:none;cursor:pointer}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.seg button{background:var(--panel);color:var(--ink);border:1px solid var(--line);min-height:40px;flex:1 1 auto}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+/* ranking */
+.rk{display:grid;grid-template-columns:1.8em 56px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.rk:last-child{border-bottom:0}
+.rk .p{font:700 28px/1 "Barlow Condensed",sans-serif;color:var(--mute)}
+.rk:first-child .p{color:var(--acc)}
+.rk:first-child .av{box-shadow:0 0 0 3px var(--acc)}
+.rk .bar{height:8px;border-radius:4px;background:var(--acc);margin-top:6px}
+.rk .v{font:700 26px/1 "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.rk .nm{font-weight:600}.rk .d{font-size:13px;color:var(--mute)}
+.hist{margin-bottom:14px}
+.hist .top{display:flex;align-items:center;gap:10px}
+.hist .top>div{flex:1}
+.hist .who{font-weight:600}.hist .when{color:var(--mute);font-size:14px}
+.empty{color:var(--mute);text-align:center;padding:28px 0}
+.gymRow{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.gymRow img,.gymRow .ph{width:88px;height:66px;border-radius:8px;object-fit:cover;background:linear-gradient(135deg,#2b2f33,#46494d)}
+.gymRow button{min-height:44px}
+dialog{border:0;padding:0;background:transparent;max-width:96vw}dialog img{max-width:96vw;max-height:88vh;border-radius:10px;display:block}
+dialog::backdrop{background:#000c}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){.sr.new{animation:in .6s ease}@keyframes in{from{background:var(--acc2)}}.convite .placa{animation:sobe 1.2s ease-out}@keyframes sobe{from{transform:translateY(14px) rotate(-6deg);opacity:0}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- CONVITE / CADASTRO -->
+  <section id="convite" class="convite" hidden>
+    <svg class="placa" viewBox="0 0 260 120" aria-hidden="true">
+      <rect x="20" y="54" width="220" height="12" rx="5" fill="#9aa0a6"/>
+      <rect x="20" y="57" width="220" height="3" fill="#c9ced3"/>
+      <g fill="#d63a24"><rect x="40" y="14" width="26" height="92" rx="6"/><rect x="194" y="14" width="26" height="92" rx="6"/></g>
+      <g fill="#a92c1a"><rect x="68" y="28" width="18" height="64" rx="5"/><rect x="174" y="28" width="18" height="64" rx="5"/></g>
+      <g fill="#ffffff" opacity=".25"><rect x="44" y="18" width="5" height="84" rx="2"/><rect x="198" y="18" width="5" height="84" rx="2"/></g>
+      <g fill="#6b7075"><rect x="8" y="50" width="14" height="20" rx="3"/><rect x="238" y="50" width="14" height="20" rx="3"/></g>
+    </svg>
+    <h1>Venha fazer parte do projeto <span>Maromba do Biel</span></h1>
+    <p>Registre seus treinos, suba fotos e dispute o ranking da semana e do mês.</p>
+    <div id="botoesConv"><div><button id="querEntrar" style="min-width:220px">Se cadastrar</button></div>
+    <div><button class="ghost" id="jaTenho" style="min-width:220px;margin-top:8px">Já tenho cadastro</button></div></div>
+    <div class="card grid" id="cadForm" hidden>
+      <h2 id="cadTit">Seu cadastro</h2>
+      <div id="cadSenhaBox"><label for="cadSenha">Senha do grupo</label><input id="cadSenha" type="password" placeholder="Peça ao Biel" autocomplete="off"></div>
+      <div><label for="cadNome">Nome</label><input id="cadNome" placeholder="Como você quer aparecer" autocomplete="nickname"></div>
+      <div>
+        <label>Foto</label>
+        <div class="fotoPrev"><span class="av g" id="cadAv">?</span><label class="file" style="flex:1">Escolher foto<input type="file" accept="image/*" id="cadFoto"></label></div>
+      </div>
+      <button id="cadSalvar">Entrar no projeto</button>
+      <div id="codBox" class="grid" hidden>
+        <div class="hint">Seu código de acesso, para entrar em outro celular ou se limpar o navegador. Guarde num lugar seguro:</div>
+        <input id="codTxt" readonly>
+        <button class="ghost" id="codCopiar" type="button">Copiar código</button>
+      </div>
+      <button class="ghost" id="cadCancelar" hidden>Cancelar</button>
+      <div class="status" id="cadSt"></div>
+    </div>
+    <div class="card grid" id="loginForm" hidden>
+      <h2>Entrar com código</h2>
+      <div><label for="logSenha">Senha do grupo</label><input id="logSenha" type="password" autocomplete="off"></div>
+      <div><label for="logCod">Código de acesso</label><input id="logCod" placeholder="Cole aqui o seu código" autocomplete="off"></div>
+      <button id="logEntrar">Entrar</button>
+      <div class="status" id="logSt"></div>
+    </div>
+    <div class="status" id="st0" style="text-align:center">Conectando…</div>
+  </section>
+
+  <!-- APP -->
+  <div id="app" hidden>
+    <div class="topo"><h1>Maromba do Biel</h1><button class="eu" id="euBtn" title="Editar meu cadastro"></button></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="treino" aria-selected="true">Treino</button>
+      <button role="tab" data-tab="ranking" aria-selected="false">Ranking</button>
+      <button role="tab" data-tab="hist" aria-selected="false">Histórico</button>
+      <button role="tab" data-tab="acad" aria-selected="false">Academias</button>
+    </div>
+
+    <section id="treino">
+      <div class="card" id="parado">
+        <h2>Onde é o treino hoje?</h2>
+        <div class="gyms" id="escolheGym"></div>
+        <p class="hint" id="semGym" hidden>Nenhuma academia cadastrada ainda. Cadastre na aba <b>Academias</b>.</p>
+        <div class="acts"><button id="comecar" disabled>Começar treino</button></div>
+        <div class="status" id="stP"></div>
+      </div>
+
+      <div class="card" id="ativo" hidden>
+        <div class="clock">
+          <div><div class="s" id="infoIni"></div><div class="t" id="timer">00:00</div></div>
+          <div class="s" id="infoLocal"></div>
+        </div>
+        <div class="grid">
+          <div>
+            <label for="maq">Máquina</label>
+            <input id="maq" list="maqs" placeholder="Digite e aperte Enter" enterkeyhint="next" autocomplete="off">
+            <datalist id="maqs"></datalist>
+          </div>
+          <div class="last" id="last" hidden></div>
+          <div class="row">
+            <div><label for="carga">Carga (kg)</label><input id="carga" type="number" step="any" min="0" enterkeyhint="next"></div>
+            <div><label for="reps">Repetições</label><input id="reps" type="number" step="1" min="1" enterkeyhint="done"></div>
+          </div>
+          <button id="salvarSerie">Salvar série</button>
+          <div class="hint">Máquina ↵ carga ↵ repetições ↵ salva. Depois é só carga ↵ repetições ↵ para a próxima série.</div>
+        </div>
+        <div class="status" id="st1"></div>
+        <div id="atualLista"></div>
+        <div class="fotos" id="atualFotos"></div>
+        <div class="acts">
+          <button class="ghost" id="proxMaq">Próxima máquina</button>
+          <label class="file">Foto do treino<input type="file" accept="image/*" id="foto"></label>
+          <button id="finalizar">Finalizar treino</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="ranking" hidden>
+      <div class="seg" id="per"><button data-p="semana" aria-pressed="true">Esta semana</button><button data-p="mes" aria-pressed="false">Este mês</button></div>
+      <div class="seg" id="met">
+        <button data-m="treinos" aria-pressed="true">Treinos</button><button data-m="tempo" aria-pressed="false">Tempo</button><button data-m="volume" aria-pressed="false">Volume</button><button data-m="series" aria-pressed="false">Séries</button>
+      </div>
+      <div class="card"><div id="rkLista"></div></div>
+      <p class="hint">Volume = soma de carga × repetições de todas as séries.</p>
+    </section>
+
+    <section id="hist" hidden>
+      <div class="seg" id="quem"><button data-q="todos" aria-pressed="true">Todos</button><button data-q="eu" aria-pressed="false">Só eu</button></div>
+      <div id="histLista"></div>
+    </section>
+
+    <section id="acad" hidden>
+      <div class="card grid">
+        <h2>Cadastrar academia</h2>
+        <div><label for="gNome">Nome</label><input id="gNome" placeholder="Ex.: Academia Centro" enterkeyhint="done"></div>
+        <div class="fotoPrev"><img id="gPrev" alt="" style="width:88px;height:66px;border-radius:8px;object-fit:cover" hidden><label class="file" style="flex:1">Foto da academia<input type="file" accept="image/*" id="gFoto"></label></div>
+        <button id="gSalvar">Salvar academia</button>
+        <div class="status" id="gSt"></div>
+      </div>
+      <h2 style="margin-top:22px">Academias</h2>
+      <div id="gLista"></div>
+    </section>
+  </div>
+</div>
+<dialog id="dlg"><img id="dlgImg" alt="Foto"></dialog>
+<script>
+{
+const $=id=>document.getElementById(id);
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const hm=iso=>{const d=new Date(iso);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?m+' min':Math.floor(m/60)+'h'+pad(m%60)};
+const num=v=>String(Math.round(v*10)/10).replace('.',',');
+const fmtDia=s=>{const[y,m,d]=s.split('-').map(Number);return s===ymd(new Date())?'Hoje':new Date(y,m-1,d).toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'})};
+const blob=id=>'/api/fotos/'+encodeURIComponent(id);
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
+
+/* ---------- API ---------- */
+let senha=ls('mb-senha')||'',me=ls('mb-id')||'',token=ls('mb-token')||'';
+async function api(metodo,rota,corpo,tipo){
+  const h={'x-senha':senha};if(me&&token){h['x-pessoa']=me;h['x-token']=token}
+  let body;if(corpo instanceof Blob){body=corpo;h['content-type']=tipo||corpo.type||'image/jpeg'}else if(corpo){body=JSON.stringify(corpo);h['content-type']='application/json'}
+  const r=await fetch('/api/'+rota,{method:metodo,headers:h,body});
+  let d={};try{d=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error(d.erro||('Erro '+r.status));e.status=r.status;throw e}
+  return d;
+}
+
+const pessoas={};   // id -> {perfil:{nome,foto}, treinos:[]}
+let academias=[];
+let atual=null,fresh=null,fila=Promise.resolve(),gymSel=ls('treino-gym');
+let aba='treino',per='semana',met='treinos',quem='todos';
+
+/* ---------- fotos ---------- */
+function reduzir(file,lado){return new Promise(res=>{
+  const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const k=Math.min(1,lado/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||file),'image/jpeg',.82)};
+  img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u;
+})}
+async function subir(file,lado,stEl){
+  stEl.textContent='Enviando foto…';
+  try{const r=await api('POST','fotos',await reduzir(file,lado),'image/jpeg');stEl.textContent='Foto pronta ✓';return r.id}
+  catch(e){stEl.textContent='Não foi possível enviar a foto: '+e.message;return null}
+}
+const fotoEl=id=>{const i=el('img');i.src=blob(id);i.alt='Foto';i.loading='lazy';i.onclick=()=>{$('dlgImg').src=i.src;$('dlg').showModal()};return i};
+$('dlg').onclick=()=>$('dlg').close();
+function avatar(pid,grande){
+  const p=(pessoas[pid]&&pessoas[pid].perfil)||{};
+  if(p.foto){const i=el('img','av'+(grande?' g':''));i.src=blob(p.foto);i.alt='';return i}
+  return el('span','av'+(grande?' g':''),((p.nome||'?').trim()[0]||'?').toUpperCase());
+}
+const nome=pid=>{const n=(pessoas[pid]&&pessoas[pid].perfil&&pessoas[pid].perfil.nome)||'Sem nome';return pid===me?n+' (você)':n};
+
+/* ---------- cadastro / login ---------- */
+let cadFotoId=null,editando=false;
+$('cadSenha').value=senha;
+$('querEntrar').onclick=()=>{$('botoesConv').hidden=true;$('cadForm').hidden=false;$('loginForm').hidden=true;(senha?$('cadNome'):$('cadSenha')).focus()};
+$('jaTenho').onclick=()=>{$('botoesConv').hidden=true;$('loginForm').hidden=false;$('cadForm').hidden=true;$('logSenha').value=senha;$('logSenha').focus()};
+async function conferirSenha(s,st){
+  senha=s;try{await api('GET','senha');ls('mb-senha',s);return true}catch(e){st.textContent=e.status===401?'Senha do grupo incorreta.':'Sem conexão: '+e.message;return false}
+}
+$('cadFoto').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!editando&&!(await conferirSenha($('cadSenha').value.trim(),$('cadSt'))))return;
+  const id=await subir(f,600,$('cadSt'));if(!id)return;cadFotoId=id;
+  const i=el('img','av g');i.src=blob(id);i.id='cadAv';$('cadAv').replaceWith(i);
+};
+$('cadNome').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('cadSalvar').click()}});
+$('cadSalvar').onclick=async()=>{
+  const n=$('cadNome').value.trim();if(!n){$('cadSt').textContent='Digite seu nome.';$('cadNome').focus();return}
+  $('cadSalvar').disabled=true;
+  try{
+    if(editando){await api('PUT','pessoas/'+me,{nome:n,foto:cadFotoId});}
+    else{
+      if(!(await conferirSenha($('cadSenha').value.trim(),$('cadSt')))){$('cadSalvar').disabled=false;return}
+      const r=await api('POST','pessoas',{nome:n,foto:cadFotoId});me=r.id;token=r.token;ls('mb-id',me);ls('mb-token',token);
+    }
+    await carregar();mostrarTela();
+  }catch(e){$('cadSt').textContent=e.message}
+  $('cadSalvar').disabled=false;
+};
+$('logEntrar').onclick=async()=>{
+  const st=$('logSt');if(!(await conferirSenha($('logSenha').value.trim(),st)))return;
+  const c=$('logCod').value.trim().split('.');if(c.length!==2){st.textContent='Código inválido.';return}
+  me=c[0];token=c[1];
+  try{await api('GET','eu');ls('mb-id',me);ls('mb-token',token);await carregar();mostrarTela()}
+  catch(e){me='';token='';st.textContent='Código não encontrado.'}
+};
+$('codCopiar').onclick=async()=>{try{await navigator.clipboard.writeText($('codTxt').value);$('codCopiar').textContent='Copiado ✓'}catch(e){$('codTxt').select()}};
+$('euBtn').onclick=()=>{
+  editando=true;const p=pessoas[me].perfil||{};cadFotoId=p.foto||null;$('cadNome').value=p.nome||'';
+  $('cadAv').replaceWith(Object.assign(avatar(me,true),{id:'cadAv'}));
+  $('cadSenhaBox').hidden=true;$('codBox').hidden=false;$('codTxt').value=me+'.'+token;$('codCopiar').textContent='Copiar código';
+  $('cadTit').textContent='Editar cadastro';$('cadSalvar').textContent='Salvar';$('cadCancelar').hidden=false;
+  $('botoesConv').hidden=true;$('loginForm').hidden=true;$('cadForm').hidden=false;$('app').hidden=true;$('convite').hidden=false;
+};
+$('cadCancelar').onclick=()=>mostrarTela();
+function mostrarTela(){
+  const cad=!!(me&&pessoas[me]&&pessoas[me].perfil.nome);
+  $('convite').hidden=cad;$('app').hidden=!cad;
+  if(cad){
+    if(editando){editando=false;$('cadCancelar').hidden=true;$('cadTit').textContent='Seu cadastro';$('cadSalvar').textContent='Entrar no projeto'}
+    $('euBtn').replaceChildren(avatar(me),el('span',null,pessoas[me].perfil.nome));render();
+    if(!ls('mb-codigo-visto')){ls('mb-codigo-visto','1');setTimeout(()=>$('euBtn').click(),300)}
+  }
+}
+
+/* ---------- carregar dados ---------- */
+async function carregar(){
+  const d=await api('GET','estado');
+  for(const k in pessoas)if(!d.pessoas.some(p=>p.id===k))delete pessoas[k];
+  for(const p of d.pessoas){pessoas[p.id]=pessoas[p.id]||{treinos:[]};pessoas[p.id].perfil={nome:p.nome,foto:p.foto}}
+  for(const k in pessoas)pessoas[k].treinos=[];
+  for(const t of d.treinos)if(pessoas[t.pessoa_id])pessoas[t.pessoa_id].treinos.push({...t,academia:t.academia_id});
+  academias=d.academias.map(a=>({...a,pid:a.pessoa_id}));
+  if(me&&pessoas[me]&&!atual){const a=pessoas[me].treinos.find(t=>!t.fim);if(a){atual=JSON.parse(JSON.stringify(a));mostrarAtivo()}}
+  render();
+}
+setInterval(()=>{if(senha&&document.visibilityState==='visible')carregar().catch(()=>{})},20000);
+document.addEventListener('visibilitychange',()=>{if(senha&&document.visibilityState==='visible')carregar().catch(()=>{})});
+
+/* ---------- abas ---------- */
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+  aba=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['treino','ranking','hist','acad'].forEach(s=>$(s).hidden=s!==aba);render();
+});
+const seg=(id,attr,set)=>$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));set(b.dataset[attr]);render()});
+seg('per','p',v=>per=v);seg('met','m',v=>met=v);seg('quem','q',v=>quem=v);
+
+const meus=()=>me&&pessoas[me]?pessoas[me].treinos:[];
+function gravar(){
+  if(!atual)return fila;const t=JSON.parse(JSON.stringify(atual));
+  fila=fila.then(()=>api('PUT','treinos/'+t.id,t)).then(()=>{$('st1').textContent='Salvo ✓'}).catch(e=>{$('st1').textContent='Não salvou: '+e.message+'. Vai tentar de novo na próxima série.'});
+  return fila;
+}
+
+/* ---------- academias ---------- */
+let gFotoId=null;
+$('gFoto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const id=await subir(f,1200,$('gSt'));if(id){gFotoId=id;$('gPrev').src=blob(id);$('gPrev').hidden=false}};
+$('gNome').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('gSalvar').click()}});
+$('gSalvar').onclick=async()=>{
+  const n=$('gNome').value.trim();if(!n){$('gNome').focus();return}
+  $('gSalvar').disabled=true;
+  try{await api('POST','academias',{nome:n,foto:gFotoId});$('gNome').value='';gFotoId=null;$('gPrev').hidden=true;$('gSt').textContent='Academia cadastrada ✓';await carregar()}
+  catch(e){$('gSt').textContent=e.message}
+  $('gSalvar').disabled=false;
+};
+async function trocarFotoGym(a,file,st){const id=await subir(file,1200,st);if(id){try{await api('PUT','academias/'+a.id,{foto:id});await carregar()}catch(e){st.textContent=e.message}}}
+
+/* ---------- treino ativo ---------- */
+$('comecar').onclick=()=>{
+  const g=academias.find(a=>a.id===gymSel);if(!g)return;
+  const agora=new Date();ls('treino-gym',g.id);
+  atual={id:'t'+agora.getTime()+Math.random().toString(36).slice(2,6),data:ymd(agora),inicio:agora.toISOString(),fim:null,local:g.nome,academia:g.id,maquinas:[],fotos:[]};
+  mostrarAtivo();gravar();$('maq').focus();
+};
+function mostrarAtivo(){
+  $('parado').hidden=!!atual;$('ativo').hidden=!atual;
+  if(!atual)return;
+  $('infoIni').textContent=fmtDia(atual.data)+' · início '+hm(atual.inicio);
+  $('infoLocal').textContent=atual.local||'';
+  const m=atual.maquinas[atual.maquinas.length-1];
+  if(m&&!m.fim&&!$('maq').value)$('maq').value=m.nome;
+  render();
+}
+setInterval(()=>{if(atual){const s=Math.floor((Date.now()-new Date(atual.inicio))/1000);$('timer').textContent=(s>=3600?Math.floor(s/3600)+':':'')+pad(Math.floor(s%3600/60))+':'+pad(s%60)}},1000);
+function ultimaVez(n){
+  const k=n.trim().toLowerCase();if(!k)return null;
+  for(const t of [atual,...meus()]){if(!t)continue;
+    const m=[...(t.maquinas||[])].reverse().find(x=>x.nome.toLowerCase()===k&&x.series.length);
+    if(m)return{t,m,s:m.series[m.series.length-1]};}
+  return null;
+}
+function mostrarUltima(){
+  const u=ultimaVez($('maq').value),b=$('last');
+  if(!u){b.hidden=true;return}
+  b.replaceChildren(el('span',null,(u.t===atual?'Série anterior: ':'Última vez ('+fmtDia(u.t.data).toLowerCase()+'): ')),el('b',null,num(u.s.carga)+' kg × '+u.s.reps));
+  b.hidden=false;
+}
+$('maq').addEventListener('input',mostrarUltima);
+function abrirMaquina(){
+  const n=$('maq').value.trim();if(!n||!atual)return null;
+  let m=atual.maquinas[atual.maquinas.length-1];
+  if(!m||m.fim||m.nome.toLowerCase()!==n.toLowerCase()){
+    const agora=new Date().toISOString();
+    if(m&&!m.fim)m.fim=m.series.length?m.series[m.series.length-1].hora:agora;
+    m={nome:n,inicio:agora,fim:null,series:[]};atual.maquinas.push(m);gravar();render();
+  }
+  return m;
+}
+$('maq').addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;e.preventDefault();
+  if(!abrirMaquina())return;
+  const u=ultimaVez($('maq').value);if(u&&!$('carga').value)$('carga').value=u.s.carga;
+  mostrarUltima();$('carga').focus();$('carga').select();
+});
+$('carga').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('reps').focus();$('reps').select()}});
+$('reps').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();salvarSerie()}});
+$('salvarSerie').onclick=salvarSerie;
+function salvarSerie(){
+  const carga=parseFloat(String($('carga').value).replace(',','.')),reps=parseInt($('reps').value,10);
+  if(!$('maq').value.trim()){$('maq').focus();return}
+  if(isNaN(carga)||carga<0){$('carga').focus();return}
+  if(!(reps>0)){$('reps').focus();return}
+  const m=abrirMaquina();if(!m)return;
+  const s={carga,reps,hora:new Date().toISOString()};m.series.push(s);fresh=s.hora;
+  gravar();$('reps').value='';mostrarUltima();render();$('carga').focus();$('carga').select();
+}
+$('proxMaq').onclick=()=>{
+  const m=atual&&atual.maquinas[atual.maquinas.length-1];
+  if(m&&!m.fim){m.fim=new Date().toISOString();gravar()}
+  $('maq').value='';$('carga').value='';$('reps').value='';$('last').hidden=true;render();$('maq').focus();
+};
+$('finalizar').onclick=async()=>{
+  if(!atual)return;const b=$('finalizar');
+  if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Toque de novo para finalizar';setTimeout(()=>{b.dataset.c='';b.textContent='Finalizar treino'},4000);return}
+  const agora=new Date().toISOString();
+  const m=atual.maquinas[atual.maquinas.length-1];if(m&&!m.fim)m.fim=agora;
+  atual.fim=agora;await gravar();
+  atual=null;b.dataset.c='';b.textContent='Finalizar treino';
+  ['maq','carga','reps'].forEach(i=>$(i).value='');$('stP').textContent='Treino salvo ✓';mostrarAtivo();carregar().catch(()=>{});
+};
+$('foto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!atual)return;const id=await subir(f,1600,$('st1'));if(id){atual.fotos=[...(atual.fotos||[]),id];gravar();render()}};
+
+/* ---------- desenho ---------- */
+function blocoMaquinas(t,box,marcarNovo){
+  for(const m of t.maquinas||[]){
+    const d=el('div','mq'),h=el('div','h');
+    h.append(el('b',null,m.nome),el('span',null,hm(m.inicio)+' – '+(m.fim?hm(m.fim):'agora')+(m.fim?' · '+dur(new Date(m.fim)-new Date(m.inicio)):'')));
+    d.append(h);
+    m.series.forEach((s,i)=>{const r=el('div','sr'+(marcarNovo&&s.hora===fresh?' new':''));r.append(el('span','n','Série '+(i+1)+' · '+num(s.carga)+' kg × '+s.reps),el('span','x',hm(s.hora)));d.append(r)});
+    if(!m.series.length)d.append(el('div','hint','Sem séries ainda'));
+    box.append(d);
+  }
+}
+function stats(ts){
+  let tempo=0,volume=0,series=0;
+  for(const t of ts){if(t.fim)tempo+=new Date(t.fim)-new Date(t.inicio);for(const m of t.maquinas||[])for(const s of m.series){series++;volume+=s.carga*s.reps}}
+  return{treinos:ts.length,tempo,volume,series};
+}
+const gymImg=a=>{if(a&&a.foto){const i=el('img','img');i.src=blob(a.foto);i.alt='';i.loading='lazy';return i}return el('span','img')};
+function render(){
+  if($('app').hidden)return;
+  const mq=new Set();
+  for(const t of meus())for(const m of t.maquinas||[])mq.add(m.nome);
+  if(atual)for(const m of atual.maquinas)mq.add(m.nome);
+  $('maqs').replaceChildren(...[...mq].map(v=>{const o=el('option');o.value=v;return o}));
+
+  if(aba==='treino'){
+    if(atual){
+      const box=$('atualLista');box.replaceChildren();blocoMaquinas(atual,box,true);
+      $('atualFotos').replaceChildren(...(atual.fotos||[]).map(fotoEl));
+    }else{
+      if(!academias.some(a=>a.id===gymSel))gymSel=academias.length===1?academias[0].id:null;
+      $('escolheGym').replaceChildren(...academias.map(a=>{
+        const b=el('button','gym');b.type='button';b.setAttribute('aria-pressed',a.id===gymSel);
+        b.append(gymImg(a),el('span','nm',a.nome));b.onclick=()=>{gymSel=a.id;render()};return b}));
+      $('semGym').hidden=academias.length>0;$('comecar').disabled=!gymSel;
+    }
+  }
+  if(aba==='ranking'){
+    const hoje=new Date();
+    const ini=per==='semana'?new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()-((hoje.getDay()+6)%7)):new Date(hoje.getFullYear(),hoje.getMonth(),1);
+    const desde=ymd(ini);
+    const lin=Object.keys(pessoas).map(pid=>({pid,...stats(pessoas[pid].treinos.filter(t=>t.data>=desde))}));
+    lin.sort((a,b)=>b[met]-a[met]||b.treinos-a.treinos);
+    const max=Math.max(1,...lin.map(l=>l[met]));
+    const fmt=l=>met==='tempo'?dur(l.tempo):met==='volume'?num(l.volume)+' kg':String(l[met]);
+    const box=$('rkLista');box.replaceChildren();
+    if(!lin.length)box.append(el('p','empty','Ninguém cadastrado ainda.'));
+    lin.forEach((l,i)=>{
+      const r=el('div','rk'),mid=el('div'),bar=el('div','bar');bar.style.width=(l[met]/max*100)+'%';
+      mid.append(el('div','nm',nome(l.pid)),el('div','d',l.treinos+' treino'+(l.treinos===1?'':'s')+' · '+dur(l.tempo)+' · '+l.series+' séries · '+num(l.volume)+' kg'),bar);
+      r.append(el('div','p',(i+1)+'º'),avatar(l.pid,true),mid,el('div','v',fmt(l)));box.append(r);
+    });
+  }
+  if(aba==='hist'){
+    const box=$('histLista');box.replaceChildren();
+    const ts=Object.entries(pessoas).flatMap(([pid,p])=>p.treinos.map(t=>({...t,pid}))).filter(t=>quem==='todos'||t.pid===me).sort((a,b)=>b.inicio.localeCompare(a.inicio));
+    if(!ts.length)box.append(el('p','empty','Nenhum treino ainda.'));
+    for(const t of ts.slice(0,150)){
+      const c=el('div','card hist'),top=el('div','top'),tx=el('div');
+      tx.append(el('div','who',nome(t.pid)+(t.local?' · '+t.local:'')),el('div','when',fmtDia(t.data)+' · '+hm(t.inicio)+' – '+(t.fim?hm(t.fim)+' ('+dur(new Date(t.fim)-new Date(t.inicio))+')':'em andamento')));
+      top.append(avatar(t.pid),tx);c.append(top);blocoMaquinas(t,c,false);
+      if(t.fotos&&t.fotos.length){const f=el('div','fotos');f.append(...t.fotos.map(fotoEl));c.append(f)}
+      if(t.pid===me&&t.fim){
+        const a=el('div','acts'),st=el('div','status');
+        const lab=el('label','file','Adicionar foto'),inp=el('input');inp.type='file';inp.accept='image/*';lab.append(inp);
+        inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const id=await subir(f,1600,st);if(!id)return;const cp=JSON.parse(JSON.stringify(t));cp.fotos=[...(cp.fotos||[]),id];try{await api('PUT','treinos/'+cp.id,cp);await carregar()}catch(e){st.textContent=e.message}};
+        const del=el('button','ghost','Apagar treino');del.onclick=async()=>{if(del.dataset.c!=='1'){del.dataset.c='1';del.textContent='Toque de novo para apagar';return}try{await api('DELETE','treinos/'+t.id);await carregar()}catch(e){st.textContent=e.message}};
+        a.append(lab,del);c.append(a,st);
+      }
+      box.append(c);
+    }
+  }
+  if(aba==='acad'){
+    const box=$('gLista');box.replaceChildren();
+    if(!academias.length)box.append(el('p','empty','Nenhuma academia ainda.'));
+    for(const a of academias){
+      const r=el('div','gymRow'),tx=el('div'),st=el('div','status');
+      const img=a.foto?Object.assign(el('img'),{src:blob(a.foto),alt:'',loading:'lazy'}):el('span','ph');
+      if(a.foto)img.onclick=()=>{$('dlgImg').src=img.src;$('dlg').showModal()};
+      const n=Object.values(pessoas).reduce((s,p)=>s+p.treinos.filter(t=>t.academia===a.id).length,0);
+      tx.append(el('div',null,a.nome),el('div','hint','por '+nome(a.pid)+' · '+n+' treino'+(n===1?'':'s')),st);
+      r.append(img,tx);
+      if(a.pid===me){const lab=el('label','file',a.foto?'Trocar foto':'Pôr foto'),inp=el('input');inp.type='file';inp.accept='image/*';lab.append(inp);lab.style.padding='0 12px';
+        inp.onchange=()=>{const f=inp.files[0];if(f)trocarFotoGym(a,f,st)};r.append(lab)}else r.append(el('span'));
+      box.append(r);
+    }
+  }
+}
+
+/* ---------- início ---------- */
+$('convite').hidden=false;$('st0').textContent='';
+(async()=>{
+  if(!senha)return;
+  try{await carregar();mostrarTela()}
+  catch(e){if(e.status===401){senha='';ls('mb-senha',null)}else $('st0').textContent='Sem conexão: '+e.message}
+})();
+}
+</script>
+</body>
+</html>
